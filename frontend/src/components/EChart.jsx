@@ -1,10 +1,17 @@
 import { useEffect, useRef } from "react";
-import { BarChart, GraphChart, LineChart, PieChart } from "echarts/charts";
-import { GridComponent, MarkAreaComponent, TooltipComponent } from "echarts/components";
+import { BarChart, GraphChart, LineChart, PieChart, RadarChart } from "echarts/charts";
+import {
+  GridComponent,
+  MarkAreaComponent,
+  TooltipComponent,
+  RadarComponent,
+} from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 
 echarts.use([
+  RadarChart,
+  RadarComponent,
   BarChart,
   GraphChart,
   PieChart,

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Comparison from "./components/Comparison";
+import "./components/fine-emotion.css";
+import "./components/insights.css";
 import {
   Activity,
   BarChart3,
@@ -25,6 +27,7 @@ import {
   createExport,
   getErrorMessage,
   getHistory,
+  hasEmotionModel,
   getTask,
   resolveAssetUrl,
 } from "./api";
@@ -47,6 +50,7 @@ const PeakMessages = insight("PeakMessages");
 const WordNetwork = insight("WordNetwork");
 
 const initialOptions = {
+  emotion_mode: "rules",
   top_n: 20,
   bucket_seconds: 10,
   window_seconds: 3,
@@ -85,6 +89,22 @@ function App() {
   const [selected, setSelected] = useState(0);
   const [url, setUrl] = useState("");
   const [options, setOptions] = useState(initialOptions);
+  const [modelReady, setModelReady] = useState(null);
+  useEffect(() => {
+    let active = true;
+    hasEmotionModel()
+      .then((ready) => {
+        if (!active) return;
+        setModelReady(ready);
+        if (ready) setOptions((o) => ({ ...o, emotion_mode: "fine" }));
+      })
+      .catch(() => {
+        if (active) setModelReady(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [task, setTask] = useState(null);
   const [result, setResult] = useState(null);
   const [fromHistory, setFromHistory] = useState(false);
@@ -201,6 +221,7 @@ function App() {
   };
 
   const video = result?.video;
+  const recentFine = history.find((item) => item.video.metadata?.emotion_mode === "fine");
   const analysis = result?.analysis;
   const metadata = video?.metadata || {};
   const peak = analysis?.peak_segments?.[selected];
@@ -277,6 +298,36 @@ function App() {
             </button>
           ))}
         </nav>
+        <section className="emotion-mode" aria-label="情绪分析模式">
+          <b>情绪识别</b>
+          <div className="switcher">
+            <button
+              type="button"
+              disabled={Boolean(busyAction) || modelReady === null}
+              aria-pressed={options.emotion_mode === "rules"}
+              onClick={() => setOptions((o) => ({ ...o, emotion_mode: "rules" }))}
+            >
+              词典 · 快速
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(busyAction) || !modelReady}
+              aria-pressed={options.emotion_mode === "fine"}
+              onClick={() => setOptions((o) => ({ ...o, emotion_mode: "fine" }))}
+            >
+              本地 AI · 细粒度
+            </button>
+          </div>
+          <small>
+            {modelReady === null
+              ? "检查本机模型…"
+              : !modelReady
+                ? "本地模型未就绪，可用词典分析"
+                : options.emotion_mode === "fine"
+                  ? "12 类情绪 · 多标签 · 仅影响新分析"
+                  : "正面、中性、负面 · 仅影响新分析"}
+          </small>
+        </section>
         <div hidden={!comparing}>
           <Comparison
             history={history}
@@ -284,7 +335,7 @@ function App() {
             setBusy={setBusyAction}
             refresh={loadHistory}
             pollTask={pollTask}
-            options={initialOptions}
+            options={{ ...initialOptions, emotion_mode: options.emotion_mode }}
           />
         </div>
         {!comparing && (
@@ -327,6 +378,16 @@ function App() {
               </form>
 
               <div className="source-tools">
+                {recentFine && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => openLocal("history", recentFine.video.id)}
+                  >
+                    <History size={15} />
+                    查看最近 AI 结果
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={Boolean(busyAction)}
@@ -612,7 +673,10 @@ function App() {
                           {item.video.metadata?.page && `P${item.video.metadata.page} · `}
                           {item.video.title}
                         </strong>
-                        <span>{item.video.owner_name || item.video.bvid}</span>
+                        <span>
+                          {item.video.metadata?.emotion_mode === "fine" ? "本地 AI · " : ""}
+                          {item.video.owner_name || item.video.bvid}
+                        </span>
                       </span>
                       <span className="history-count">
                         {formatNumber(item.analysis.total_danmaku)} 条

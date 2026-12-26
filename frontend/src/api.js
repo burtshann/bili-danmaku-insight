@@ -16,6 +16,10 @@ const client = axios.create({
 
 let csrfReady = false;
 
+export async function hasEmotionModel() {
+  return Boolean((await client.get("/api/v1/health/")).data.emotion_available);
+}
+
 async function ensureCsrf() {
   if (!csrfReady) {
     await client.get("/api/v1/csrf/");

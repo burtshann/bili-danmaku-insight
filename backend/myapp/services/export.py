@@ -107,6 +107,42 @@ def create_excel_export(video, summary):
     )
 
     insights = summary.insights or {}
+    fine = insights.get("emotion", {})
+    if fine.get("warning"):
+        overview.append(["情绪识别", fine["warning"]])
+    if fine.get("method"):
+        overview.append(["本地情绪模型", fine["model"]])
+        overview.append(["模型版本", fine["revision"]])
+        overview.append(["统计方法", fine["method"]])
+        overview.append(["规则补充（条）", fine["rule_added"]])
+        overview.append(["多情绪（条）", fine["multi"]])
+        append_rows(
+            workbook.create_sheet("细粒度情绪"),
+            ["情绪（可多选）", "弹幕数", "占总弹幕比例", "高频词"],
+            (
+                [k, n, n / max(1, summary.total_danmaku), "、".join(fine["words"][k])]
+                for k, n in fine["counts"].items()
+            ),
+        )
+        for cell in workbook["细粒度情绪"]["C"][1:]:
+            cell.number_format = "0.0%"
+        append_rows(
+            workbook.create_sheet("情绪热力图"),
+            ["开始秒", "结束秒", *fine["counts"]],
+            (
+                [
+                    r["start"],
+                    r["start"] + fine["seconds"],
+                    *(r["counts"][k] for k in fine["counts"]),
+                ]
+                for r in fine["series"]
+            ),
+        )
+        append_rows(
+            workbook.create_sheet("互动行为"),
+            ["行为（规则估计）", "弹幕数"],
+            fine["behaviors"].items(),
+        )
     if "sentiment" in insights:
         sentiment = insights["sentiment"]
         counts = sentiment["counts"]
@@ -136,7 +172,20 @@ def create_excel_export(video, summary):
         )
         append_rows(
             workbook.create_sheet("片段弹幕"),
-            ["片段排名", "时间（秒）", "倾向", "弹幕原文", "原文截短", "片段总条数", "展示条数"],
+            [
+                "片段排名",
+                "时间（秒）",
+                "倾向",
+                "弹幕原文",
+                "原文截短",
+                "片段总条数",
+                "展示条数",
+                *(
+                    ["情绪", "规则补充", "互动行为", "模型原始前三项（独立分数）"]
+                    if fine.get("method")
+                    else []
+                ),
+            ],
             (
                 [
                     rank,
@@ -146,6 +195,16 @@ def create_excel_export(video, summary):
                     "是" if m["truncated"] else "否",
                     peak["count"],
                     len(peak["messages"]),
+                    *(
+                        [
+                            "、".join(m["emotions"]),
+                            "、".join(m["rule_added"]),
+                            "、".join(m["behaviors"]),
+                            " / ".join(f"{k} {v}" for k, v in m["model_top"].items()),
+                        ]
+                        if fine.get("method")
+                        else []
+                    ),
                 ]
                 for rank, peak in enumerate(summary.peak_segments, 1)
                 for m in peak["messages"]

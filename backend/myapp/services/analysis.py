@@ -6,6 +6,7 @@ from pathlib import Path
 
 import jieba
 
+from .emotion import recognize
 from .insights import cooccurrence, summarize
 
 STOPWORDS_FILE = Path(__file__).resolve().parent.parent / "data" / "stopwords_zh.txt"
@@ -34,10 +35,7 @@ def tokenize_message(text):
 
 def rank_words(tokens, top_n):
     counts = Counter(word for line in tokens for word in line)
-    return [
-        {"word": word, "count": count}
-        for word, count in counts.most_common(top_n)
-    ]
+    return [{"word": word, "count": count} for word, count in counts.most_common(top_n)]
 
 
 def extract_top_words(danmaku_list, top_n=20):
@@ -99,6 +97,7 @@ def analyze_danmaku(
     bucket_seconds=10,
     window_seconds=3,
     peak_count=5,
+    emotion_mode="rules",
 ):
     timeline = build_timeline(danmaku_list, bucket_seconds, duration_seconds)
     peaks = find_peak_segments(
@@ -112,13 +111,18 @@ def analyze_danmaku(
     peak_value = peaks[0]["count"] if peaks else 0
     tokens = [tokenize_message(text) for _, text in danmaku_list]
     words = rank_words(tokens, top_n)
+    insights = {
+        "sentiment": summarize(danmaku_list, timeline, peaks, bucket_seconds),
+        "cooccurrence": cooccurrence(tokens, words),
+    }
+    if emotion_mode == "fine":
+        insights["emotion"] = recognize(
+            danmaku_list, tokens, peaks, bucket_seconds, duration_seconds
+        )
     return {
         "total_danmaku": total,
         "top_words": words,
-        "insights": {
-            "sentiment": summarize(danmaku_list, timeline, peaks, bucket_seconds),
-            "cooccurrence": cooccurrence(tokens, words),
-        },
+        "insights": insights,
         "timeline": timeline,
         "peak_segments": peaks,
         "metrics": {

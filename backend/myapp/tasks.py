@@ -43,6 +43,11 @@ def analyze_payload(payload, parameters):
         bucket_seconds=parameters.get("bucket_seconds", 10),
         window_seconds=parameters.get("window_seconds", 3),
         peak_count=parameters.get("peak_count", 5),
+        emotion_mode=parameters.get("emotion_mode", "rules"),
+    )
+    info = payload["metadata"].setdefault("metadata", {})
+    info["emotion_mode"] = (
+        "fine" if result["insights"].get("emotion", {}).get("method") else "rules"
     )
     video = save_video(payload["metadata"])
     summary, _ = DanmakuSummary.objects.update_or_create(video=video, defaults=result)

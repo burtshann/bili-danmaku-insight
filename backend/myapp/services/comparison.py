@@ -37,7 +37,12 @@ def row(summary):
     if page and not meta.get("part_title"):
         title = title.split(f" · P{page} ", 1)[-1]
     peak = next(iter(summary.peak_segments), {})
+    fine = summary.insights.get("emotion", {})
     return {
+        "fine": {k: fine[k] for k in ("counts", "behaviors", "method", "revision")}
+        if fine.get("method")
+        else None,
+        "warning": fine.get("warning", ""),
         "id": video.pk,
         "title": title,
         "video_title": video.title,
@@ -75,6 +80,15 @@ def compare(ids):
         seconds,
         {k: sum(r["counts"][k] for r in rows) for k in LABELS},
     )
+    overall["fine"] = None
+    if (
+        all(r["fine"] for r in rows)
+        and len({(r["fine"]["method"], r["fine"]["revision"]) for r in rows}) == 1
+    ):
+        overall["fine"] = {
+            k: {label: sum(r["fine"][k][label] for r in rows) for label in rows[0]["fine"][k]}
+            for k in ("counts", "behaviors")
+        }
     return {"rows": rows, "overall": overall}
 
 
@@ -138,6 +152,27 @@ def comparison_xlsx(report):
             for n, word in enumerate(r["keywords"], 1)
         ),
     )
+    if any(r["fine"] for r in rows):
+        entries = [
+            *rows,
+            {
+                "source": "合计",
+                "page": None,
+                "video_title": "同版本模型汇总",
+                "fine": overall["fine"],
+            },
+        ]
+        append_rows(
+            book.create_sheet("细粒度对比"),
+            ["来源", "分 P", "标题", "维度", "标签", "命中数"],
+            (
+                [r["source"], r["page"], r["video_title"], dimension, k, n]
+                for r in entries
+                if r["fine"]
+                for key, dimension in (("counts", "情绪"), ("behaviors", "行为"))
+                for k, n in r["fine"][key].items()
+            ),
+        )
     for ws in book.worksheets:
         for i, column in enumerate(ws.columns, 1):
             width = max(len(str(c.value or "").encode("gb18030", errors="replace")) for c in column)

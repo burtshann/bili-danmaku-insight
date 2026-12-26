@@ -1,3 +1,24 @@
+.compare-fine {
+  margin: 22px 0;
+}
+.compare-fine > div {
+  overflow: auto;
+}
+.compare-fine table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  white-space: nowrap;
+  text-align: left;
+}
+.compare-fine td,
+.compare-fine th {
+  padding: 7px 11px;
+  border: 1px solid #e1e9ee;
+}
+.compare-fine th {
+  background: #f5f7fa;
+}
 .mode-tabs,
 .compare-source,
 .compare-heading,

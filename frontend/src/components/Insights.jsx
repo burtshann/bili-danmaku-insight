@@ -8,7 +8,7 @@ import {
   PieChart,
 } from "lucide-react";
 import EChart from "./EChart";
-import "./insights.css";
+import FineEmotion from "./FineEmotion";
 
 const labels = { positive: "正面", neutral: "中性", negative: "负面" };
 const keys = Object.keys(labels);
@@ -175,6 +175,17 @@ export function MoodPanels({ analysis, onSelect }) {
     return <div className="legacy-note">这条历史记录没有情感及原文数据，重新分析即可补充。</div>;
   return (
     <>
+      {analysis.insights.emotion?.method ? (
+        <FineEmotion data={analysis.insights.emotion} total={analysis.total_danmaku} />
+      ) : analysis.insights.emotion?.warning ? (
+        <div className="legacy-note" role="alert">
+          {analysis.insights.emotion.warning}
+        </div>
+      ) : (
+        <p className="legacy-note">
+          这次分析使用词典三分类。切换到本地 AI 后，重新分析即可查看细粒度情绪。
+        </p>
+      )}
       <Distribution counts={sentiment.counts} total={analysis.total_danmaku} />
       <MoodTrend
         series={sentiment.series}
@@ -190,7 +201,16 @@ export function PeakMessages({ peak, rank }) {
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(0);
   if (!peak?.messages) return null;
-  const rows = peak.messages.filter((m) => filter === "all" || m.sentiment === filter);
+  const rows = peak.messages.filter(
+    (m) =>
+      filter === "all" ||
+      m.sentiment === filter ||
+      m.emotions?.includes(filter) ||
+      m.behaviors?.includes(filter),
+  );
+  const fineFilters = [
+    ...new Set(peak.messages.flatMap((m) => [...(m.emotions || []), ...(m.behaviors || [])])),
+  ];
   const pages = Math.max(1, Math.ceil(rows.length / 6));
   return (
     <div className="peak-messages">
@@ -220,6 +240,26 @@ export function PeakMessages({ peak, rank }) {
           ))}
         </div>
       </div>
+      {fineFilters.length > 0 && (
+        <div className="filter-emotion">
+          {fineFilters.map((k) => (
+            <button
+              key={k}
+              aria-pressed={filter === k}
+              onClick={() => {
+                setFilter(k === filter ? "all" : k);
+                setPage(0);
+              }}
+            >
+              {k}{" "}
+              {
+                peak.messages.filter((m) => m.emotions?.includes(k) || m.behaviors?.includes(k))
+                  .length
+              }
+            </button>
+          ))}
+        </div>
+      )}
       {peak.count > peak.messages.length && (
         <p className="footnote">
           共 {peak.count} 条，仅保存前 {peak.messages.length} 条，筛选针对已保存弹幕。
@@ -232,6 +272,14 @@ export function PeakMessages({ peak, rank }) {
           <span>
             {m.text}
             {m.truncated ? "…（已截短）" : ""}
+            {m.emotions && (
+              <small className="msg-emotion">
+                {m.emotions
+                  .map((k) => k + (m.rule_added.includes(k) ? "（规则补充）" : ""))
+                  .join(" · ")}
+                {m.behaviors.length > 0 && " ｜ " + m.behaviors.join(" · ")}
+              </small>
+            )}
           </span>
         </div>
       ))}

@@ -19,7 +19,8 @@ const fromHistory = ({ video: v, analysis: a }) => ({
   page: v.metadata?.page,
   source:
     v.metadata?.local === "demo" ? "模拟示例" : v.metadata?.local === "xml" ? "本地 XML" : v.bvid,
-  detail: number(a.total_danmaku) + " 条 · 已分析",
+  detail:
+    number(a.total_danmaku) + " 条 · " + (v.metadata?.emotion_mode === "fine" ? "本地 AI" : "词典"),
 });
 const label = (item) => (item.page ? "P" + item.page + " · " : "") + item.title;
 function Mood({ row }) {
@@ -80,9 +81,10 @@ function Report({ data, busy, download, edit }) {
         ))}
       </div>
       <div className="overall-mood">
-        <b>整体情绪</b>
+        <b>词典倾向</b>
         <Mood row={overall} />
       </div>
+      {rows.some((r) => r.fine) && <FineComparison rows={rows} overall={overall} />}
       <h2>逐项对比</h2>
       <p>蓝条按每分钟弹幕数比较。整体密度按总时长加权，情绪占比按弹幕条数计算。</p>
       {varied && <p>各项的高峰窗口长度不同，请结合窗口秒数查看峰值。</p>}
@@ -109,6 +111,7 @@ function Report({ data, busy, download, edit }) {
             </small>
           </div>
           <Mood row={r} />
+          {r.warning && <small>{r.warning}</small>}
           <div className="compare-words">
             {r.keywords.map((w) => (
               <span key={w.word}>
@@ -120,9 +123,60 @@ function Report({ data, busy, download, edit }) {
       ))}
       <p>
         只汇总所选记录。在线样本可能不完整，XML
-        时长按最后一条弹幕估算。情绪由本地规则估计，未识别的表达计入中性。
+        时长按最后一条弹幕估算。三分类由本地词典估计，未识别的表达计入中性。
       </p>
     </section>
+  );
+}
+
+function FineComparison({ rows, overall }) {
+  const names = Object.keys(rows.find((r) => r.fine).fine.counts);
+  return (
+    <div className="compare-fine">
+      <h2>细粒度情绪对比</h2>
+      <p>
+        {overall.fine
+          ? "按总弹幕数计算命中率，每条可有多个标签。"
+          : "有记录缺少同版本模型结果，仅显示已有数据。可回单视频页重新分析。"}
+      </p>
+      <div>
+        <table>
+          <thead>
+            <tr>
+              <th>情绪</th>
+              {rows.map((r, i) => (
+                <th key={r.id} title={r.video_title}>
+                  {i + 1} · {r.title.slice(0, 10)}
+                </th>
+              ))}
+              {overall.fine && <th>合计</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {names.map((k) => (
+              <tr key={k}>
+                <th>{k}</th>
+                {(overall.fine ? [...rows, overall] : rows).map((r, i) => {
+                  const n = r.fine?.counts[k],
+                    pct = r.fine ? (100 * n) / Math.max(1, r.total) : 0;
+                  return (
+                    <td
+                      key={i}
+                      style={{
+                        background:
+                          "linear-gradient(to right,#cfefed " + pct + "%,transparent " + pct + "%)",
+                      }}
+                    >
+                      {r.fine ? n + " · " + pct.toFixed(1) + "%" : "—"}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

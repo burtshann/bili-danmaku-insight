@@ -1,0 +1,159 @@
+.emotion-mode,
+.fine-meta,
+.behavior,
+.fine-head,
+.fine-explore {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  font-size: 13px;
+}
+.emotion-mode {
+  margin: 0 0 16px;
+}
+.emotion-mode small,
+.fine-panel small,
+.fine-panel details {
+  font-size: 12px;
+  color: #64748a;
+}
+.fine-panel {
+  grid-column: 1/-1;
+}
+.fine-meta {
+  margin: 13px 0;
+  color: #546578;
+}
+.fine-body {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(280px, 1.65fr);
+  gap: 22px;
+  align-items: center;
+}
+.fine-radar {
+  text-align: center;
+  min-width: 0;
+}
+.fine-radar .chart {
+  height: 288px;
+  margin: 0;
+}
+.fine-map {
+  min-width: 0;
+}
+.fine-head {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.heat-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 44px;
+  gap: 6px;
+  height: 23px;
+  font-size: 12px;
+  align-items: center;
+}
+.heat-row button,
+.fine-explore button {
+  font-size: 12px;
+  cursor: pointer;
+  border: none;
+  border-radius: 4px;
+  color: #466076;
+  background: none;
+  padding: 2px;
+}
+.heat-row.current button,
+.fine-explore button {
+  background: #d9f5f5;
+  color: #006e77;
+  font-weight: 700;
+}
+.heat-row span {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.heat-track {
+  display: flex;
+  gap: 1px;
+  cursor: crosshair;
+  height: 16px;
+}
+.heat-track i {
+  flex: 1;
+  min-width: 0;
+  border-radius: 2px;
+}
+.heat-track .current-cell {
+  outline: 2px solid #e65383;
+  z-index: 1;
+}
+.heat-axis {
+  display: flex;
+  justify-content: space-between;
+  color: #738193;
+  font-size: 11px;
+  margin: 6px 50px 0 58px;
+}
+.fine-explore {
+  margin: 16px 0;
+  padding: 13px;
+  background: #edf8fa;
+  color: #11606e;
+  border-radius: 6px;
+}
+.behavior span,
+.filter-emotion button {
+  background: #f2f5f8;
+  color: #486078;
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 5px;
+}
+.fine-panel details {
+  margin-top: 10px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.fine-panel summary {
+  cursor: pointer;
+}
+.filter-emotion {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.filter-emotion button {
+  border: 0;
+  cursor: pointer;
+}
+.filter-emotion button[aria-pressed="true"] {
+  background: #017f8c;
+  color: white;
+}
+.msg-emotion {
+  display: block;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #087886;
+}
+@media (max-width: 800px) {
+  .fine-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fine-radar .chart {
+    height: 235px;
+  }
+  .heat-track {
+    gap: 0;
+  }
+  .heat-row {
+    grid-template-columns: 45px minmax(0, 1fr) 36px;
+    gap: 4px;
+  }
+  .heat-axis {
+    margin: 6px 40px 0 49px;
+  }
+}
