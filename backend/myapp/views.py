@@ -8,13 +8,17 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .models import AnalysisTask, DanmakuSummary, Video
 from .rate_limit import rate_limit
+from .services.bilibili import BilibiliRequestError
 from .services.export import create_excel_export
+from .services.local_input import example, imported
 from .services.validation import (
     InputValidationError,
+    analysis_url,
     parse_bounded_int,
     validate_bilibili_url,
 )
 from .task_queue import submit_task
+from .tasks import analyze_payload
 
 
 def parse_json_body(request):
@@ -88,24 +92,39 @@ def csrf_cookie(request):
     return JsonResponse({"detail": "CSRF cookie initialized."})
 
 
+def analysis_parameters(body):
+    return {
+        "top_n": parse_bounded_int(body.get("top_n"), "top_n", 20, 5, 50),
+        "bucket_seconds": parse_bounded_int(
+            body.get("bucket_seconds"), "bucket_seconds", 10, 5, 60
+        ),
+        "window_seconds": parse_bounded_int(body.get("window_seconds"), "window_seconds", 3, 1, 15),
+        "peak_count": parse_bounded_int(body.get("peak_count"), "peak_count", 5, 1, 10),
+    }
+
+
+@require_POST
+@rate_limit("analysis", "ANALYSIS_RATE_LIMIT")
+def local_analysis(request):
+    try:
+        params = analysis_parameters(request.POST)
+        if request.POST.get("example") == "1":
+            payload = example()
+        else:
+            payload = imported(request.FILES.get("xml"))
+        _, result = analyze_payload(payload, params)
+        return JsonResponse(result)
+    except (InputValidationError, BilibiliRequestError) as exc:
+        return JsonResponse({"error": str(exc), "code": "invalid_input"}, status=400)
+
+
 @require_POST
 @rate_limit("analysis", "ANALYSIS_RATE_LIMIT")
 def create_analysis(request):
     try:
         body = parse_json_body(request)
-        source_url = validate_bilibili_url(body.get("url", ""))
-        parameters = {
-            "top_n": parse_bounded_int(body.get("top_n"), "top_n", 20, 5, 50),
-            "bucket_seconds": parse_bounded_int(
-                body.get("bucket_seconds"), "bucket_seconds", 10, 5, 60
-            ),
-            "window_seconds": parse_bounded_int(
-                body.get("window_seconds"), "window_seconds", 3, 1, 15
-            ),
-            "peak_count": parse_bounded_int(
-                body.get("peak_count"), "peak_count", 5, 1, 10
-            ),
-        }
+        source_url = analysis_url(body.get("url", ""))
+        parameters = analysis_parameters(body)
         task = create_task(AnalysisTask.Kind.ANALYSIS, source_url, parameters)
         return JsonResponse({"task": task_payload(task)}, status=202)
     except InputValidationError as exc:
@@ -142,6 +161,12 @@ def analysis_history(request):
         return JsonResponse({"error": str(exc), "code": "invalid_request"}, status=400)
 
     summaries = DanmakuSummary.objects.select_related("video").order_by("-updated_at")[:limit]
+    if request.GET.get("compact") == "1":
+        items = [
+            {"video": summary.video.to_dict(), "analysis": {"total_danmaku": summary.total_danmaku}}
+            for summary in summaries.only("video", "total_danmaku")
+        ]
+        return JsonResponse({"items": items, "count": len(items)})
     items = [
         {
             "video": summary.video.to_dict(),

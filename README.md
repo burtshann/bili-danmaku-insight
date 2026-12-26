@@ -1,21 +1,25 @@
 # Bili Danmaku Insight
 
-一个面向 Bilibili 公开视频的弹幕分析工作台。输入视频链接或 BV 号后，系统会异步抓取弹幕，输出高频关键词、密度时间轴、多个精彩片段和核心互动指标，并保存分析历史、导出多工作表 Excel。
+输入 B 站视频链接或 BV 号，查看观众在哪几秒集中发弹幕、当时在聊什么，以及哪些词经常一起出现。也可以导入本地弹幕 XML，或用内置的 374 条模拟弹幕离线体验。
 
-这不是一张功能展示页，而是一套可以实际运行、测试和部署的 React + Django 项目，重点体现 Web API 设计、异步任务、数据处理、可视化与工程化交付能力，可作为 Python Web、数据采集与可视化方向的完整作品。
+[本机运行与 412 排查](docs/phase1.md) · [版本变更](CHANGELOG.md) · [示例 XML](docs/sample-danmaku.xml)
 
-![Bili Danmaku Insight 工作台](docs/dashboard.png)
+## 一次真实分析
 
-## 页面能力
+[黑马程序员 Python 导学视频 · P1](https://www.bilibili.com/video/BV1qW4y1a7fU/) 长 6 分 54 秒。本次收到 1,200 条有效弹幕，最密集的 3 秒出现在开头，共 43 条。“打卡”和“第一天”在 48 条弹幕里同时出现。
 
-- 支持 Bilibili 视频链接、短链与 BV 号，严格限制外部请求目标
-- 基于 jieba 和停用词表统计可配置的 Top N 高频词
-- 按时间桶生成完整弹幕密度序列，并标记多个非重叠高峰
-- 使用精确时间戳滑动窗口定位高互动片段，不损失亚秒精度
-- 保存视频、分析摘要、任务状态和导出记录
-- 长耗时分析与视频下载通过后台任务执行
-- 一键导出概览、关键词、时间轴和精彩片段四张 Excel 工作表
-- Windows 脚本与 Docker Compose 两种运行方式
+| 情绪分布与时间趋势 | 高频词与共现关系 |
+| --- | --- |
+| ![P1 课程的弹幕统计、情绪占比和趋势](docs/course-sentiment.jpg) | ![P1 课程的高频词和共现网络](docs/course-keywords.jpg) |
+
+截图来自一次本机运行。弹幕统计只覆盖接口当次返回的数据，播放量为整部视频的累计值。情绪由本地词典和规则估计，未识别的表达也归入中性。
+
+## 使用流程
+
+1. **选择数据。** 点击“填入真实视频 · Python 导学”再点“开始分析”，或粘贴自己的链接。用 `?p=2` 指定第 2 P，各分 P 单独保存。离线时可点“体验模拟示例”或导入 UTF-8 XML。
+2. **找到高峰。** 切换情绪趋势的条数与占比，点击时段跳到附近的精彩片段。按情绪筛选带时间戳的弹幕原文。默认按 10 秒统计趋势，用 3 秒滑动窗口寻找互不重叠的高峰。
+3. **查看讨论主题。** 点击共现网络节点筛选词对。同一对词在一条弹幕内重复出现只计一次。
+4. **保存结果。** 从“最近分析”回看记录，或导出含 8 张工作表的 Excel。升级前的历史摘要仍可导出原有 4 张表。
 
 ## 技术栈
 
@@ -31,47 +35,47 @@
 
 ```mermaid
 flowchart LR
-    Browser[React 工作台] -->|CSRF + JSON API| Django[Django API]
+    Browser[React 工作台] -->|CSRF + JSON / 表单| Django[Django API]
     Django --> Task[(AnalysisTask)]
     Django --> Cache[(Redis / 本地缓存)]
     Django -->|开发环境| Pool[有界线程池]
     Django -->|生产环境| Celery[Celery Worker]
-    Pool --> Bili[Bilibili 公开页面与弹幕接口]
+    Pool --> Bili[Bilibili 视频信息与弹幕接口]
     Celery --> Bili
-    Pool --> DB[(SQLite)]
+    Pool --> DB[(SQLite / PostgreSQL)]
+    Django --> DB
     Celery --> DB
     Django --> Export[Excel / 视频文件]
 ```
 
-后端按职责拆分为 URL 校验、Bilibili 客户端、弹幕算法、导出、下载和任务编排。接口只处理输入输出，不承担抓取和计算逻辑。
+在线任务在后台获取视频信息与弹幕，XML 和模拟示例在本机直接分析。三种输入共用同一套分词、情绪分类、时间窗口和共现计算逻辑。
 
 ## 本地运行
 
-环境要求：Python 3.11+、Node.js 20.17+、npm。视频音画合并还需要系统可用的 FFmpeg。
+### Windows 单端口预览
+
+首次运行需要 Python 3.12、Node.js 20.17 以上版本和 npm。在仓库根目录打开 PowerShell 执行以下命令。
+
+```powershell
+py -3.12 -m venv backend/.venv
+& .\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+Push-Location frontend
+npm.cmd ci
+npm.cmd run build -- --mode localpreview
+Pop-Location
+.\Start-Insights.cmd
+```
+
+打开 [127.0.0.1:8765](http://127.0.0.1:8765/)。之后可以双击 `Start-Insights.cmd` 启动，双击 `Stop-Insights.cmd` 停止。修改前端后需重新以 `localpreview` 模式构建。预览使用独立的 SQLite 数据库，首次启动会自动迁移。
+
+### 前后端分开开发
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 .\start_project.bat
 ```
 
-浏览器访问 `http://127.0.0.1:5173`。停止服务：
-
-```powershell
-.\stop_project.bat
-```
-
-也可以分别启动：
-
-```powershell
-# 后端
-.\backend\.venv\Scripts\python.exe .\backend\manage.py runserver 127.0.0.1:8000
-
-# 前端，另开终端
-Set-Location .\frontend
-npm run dev
-```
-
-本地默认使用最多两个工作线程执行任务，不依赖 Redis。
+打开 [127.0.0.1:5173](http://127.0.0.1:5173/)，用 `stop_project.bat` 停止服务。已有环境升级时执行 `.\backend\.venv\Scripts\python.exe .\backend\manage.py migrate`。本地默认使用线程池，无需 Redis。合并视频音轨时需要 FFmpeg。
 
 ## Docker 运行
 
@@ -80,7 +84,7 @@ Copy-Item .env.example .env
 docker compose up --build
 ```
 
-访问 `http://localhost:5173`。Compose 会启动 Nginx、Django/Gunicorn、Celery Worker 与 Redis；数据库、下载文件通过具名卷保存。
+访问 `http://localhost:5173`。Compose 会启动 Nginx、Django/Gunicorn、Celery Worker、PostgreSQL 和 Redis。数据库与下载文件通过具名卷保存。
 
 ## API v1
 
@@ -90,17 +94,18 @@ docker compose up --build
 | --- | --- | --- |
 | `GET` | `/api/v1/health/` | 健康检查 |
 | `POST` | `/api/v1/analyses/` | 创建分析任务 |
+| `POST` | `/api/v1/analyses/local/` | 本地 XML 或模拟示例分析，表单提交，直接返回结果 |
 | `GET` | `/api/v1/tasks/{uuid}/` | 查询任务状态与结果 |
 | `GET` | `/api/v1/analyses/history/` | 查询最近分析 |
 | `GET` | `/api/v1/analyses/{video_id}/` | 查询单次分析 |
 | `POST` | `/api/v1/exports/` | 导出分析 Excel |
 | `POST` | `/api/v1/downloads/` | 创建视频下载任务 |
 
-创建分析任务：
+下列请求会创建一个分析任务。
 
 ```json
 {
-  "url": "BV1xx411c7mD",
+  "url": "BV1qW4y1a7fU",
   "top_n": 20,
   "bucket_seconds": 10,
   "window_seconds": 3,
@@ -108,7 +113,7 @@ docker compose up --build
 }
 ```
 
-接口返回 HTTP 202 和任务 ID；任务状态依次为 `pending`、`running`、`success` 或 `failed`。
+接口返回 HTTP 202 和任务 ID。任务从 `pending` 进入 `running`，最终为 `success` 或 `failed`。
 
 ## 配置
 
@@ -123,7 +128,7 @@ docker compose up --build
 | `TASK_EXECUTION_MODE` | `thread` | `thread`、`inline` 或 `celery` |
 | `REDIS_URL` | 空 | Redis 缓存和 Celery 连接地址 |
 | `BILIBILI_CACHE_TTL` | `600` | 抓取结果缓存秒数 |
-| `MAX_BILIBILI_PAGE_MB` | `5` | 视频页面响应体积上限 |
+| `MAX_BILIBILI_PAGE_MB` | `5` | 视频信息响应体积上限 |
 | `MAX_DANMAKU_RESPONSE_MB` | `25` | 弹幕 XML 响应体积上限 |
 | `ANALYSIS_RATE_LIMIT` | `10` | 单 IP 每分钟分析请求数 |
 | `DOWNLOAD_RATE_LIMIT` | `3` | 单 IP 每分钟下载请求数 |
@@ -143,7 +148,7 @@ Set-Location .\frontend
 npm run build
 ```
 
-测试不访问真实 Bilibili 网络，使用固定 HTML/XML 样本验证解析、精确时间窗口、URL 防护、CSRF、限流、历史记录和 Excel 导出。
+自动化测试使用本地样本和模拟响应，覆盖分 P 选择、缓存、412 暂停、XML 校验、时间窗口、CSRF、历史记录和 Excel 导出。[验收记录](docs/phase1.md#验收记录) 单独列出真实视频实测结果。
 
 ## 设计记录
 
@@ -151,6 +156,6 @@ npm run build
 
 ## 合规说明
 
-本项目用于学习、作品展示和对公开可访问数据的低频本地分析。使用者应遵守 Bilibili 服务条款、robots 约定、版权规则及所在地法律法规；请勿用于批量抓取、绕过访问控制或传播未获授权的内容。
+本项目用于学习和低频本地分析。工作台没有用户隔离，历史记录会保存部分弹幕原文，请勿直接对公网开放。请遵守 Bilibili 服务条款、robots 约定、版权规则及所在地法律法规，避免批量抓取、绕过访问控制或传播未获授权的内容。
 
 前端最初基于 `react-landing-page-template` 改造，其 MIT 许可证保留在 `frontend/LICENSE`。

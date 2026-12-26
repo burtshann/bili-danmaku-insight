@@ -1,5 +1,5 @@
 import re
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 VIDEO_HOSTS = {"bilibili.com", "www.bilibili.com", "m.bilibili.com"}
 SHORT_LINK_HOSTS = {"b23.tv", "www.b23.tv"}
@@ -16,6 +16,8 @@ def extract_bvid(value):
 
 
 def validate_bilibili_url(value, require_video_path=True):
+    if not isinstance(value, str):
+        raise InputValidationError("视频链接必须是文本")
     raw_value = (value or "").strip()
     if BVID_PATTERN.fullmatch(raw_value):
         raw_value = f"https://www.bilibili.com/video/{raw_value}"
@@ -25,7 +27,10 @@ def validate_bilibili_url(value, require_video_path=True):
     if len(raw_value) > 500:
         raise InputValidationError("视频链接过长")
 
-    parsed = urlsplit(raw_value)
+    try:
+        parsed = urlsplit(raw_value)
+    except ValueError as exc:
+        raise InputValidationError("视频链接格式无效") from exc
     if parsed.scheme not in {"http", "https"}:
         raise InputValidationError("仅支持 HTTP 或 HTTPS 链接")
     if parsed.username or parsed.password:
@@ -48,6 +53,24 @@ def validate_bilibili_url(value, require_video_path=True):
 
     clean_path = parsed.path or "/"
     return urlunsplit((parsed.scheme, parsed.netloc, clean_path, parsed.query, ""))
+
+
+def analysis_url(value):
+    """Keep only the video identity and part. Do not store share tracking tokens."""
+    parsed = urlsplit(validate_bilibili_url(value))
+    host = parsed.hostname.lower().rstrip(".")
+    if host in SHORT_LINK_HOSTS:
+        if not re.fullmatch(r"/[a-zA-Z0-9_-]+/?", parsed.path):
+            raise InputValidationError("请提供有效的 b23.tv 视频短链接")
+        return f"https://{host}{parsed.path}"
+    match = re.fullmatch(r"/video/(BV[a-zA-Z0-9]{10})/?", parsed.path)
+    if not match:
+        raise InputValidationError("请使用视频详情页链接或 BV 号")
+    parts = parse_qs(parsed.query, keep_blank_values=True).get("p", ["1"])
+    if len(parts) != 1 or not re.fullmatch("[1-9][0-9]{0,4}", parts[0]):
+        raise InputValidationError("视频分 P 参数无效")
+    suffix = f"?p={parts[0]}" if parts[0] != "1" else ""
+    return f"https://www.bilibili.com/video/{match[1]}{suffix}"
 
 
 def parse_bounded_int(value, name, default, minimum, maximum):

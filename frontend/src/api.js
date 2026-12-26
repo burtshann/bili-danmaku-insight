@@ -1,7 +1,9 @@
 import axios from "axios";
 
-
-const baseURL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
+const baseURL =
+  import.meta.env.MODE === "localpreview"
+    ? ""
+    : (import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000");
 
 const client = axios.create({
   baseURL,
@@ -31,7 +33,21 @@ export async function getTask(taskId) {
 }
 
 export async function getHistory(limit = 12) {
-  return (await client.get("/api/v1/analyses/history/", { params: { limit } })).data.items;
+  return (await client.get("/api/v1/analyses/history/", { params: { limit, compact: 1 } })).data
+    .items;
+}
+
+export async function getAnalysis(id) {
+  return (await client.get(`/api/v1/analyses/${id}/`)).data;
+}
+
+export async function analyzeLocal(options, xml) {
+  await ensureCsrf();
+  const data = new FormData();
+  for (const [key, value] of Object.entries(options)) data.append(key, String(value));
+  if (xml) data.append("xml", xml);
+  else data.append("example", "1");
+  return (await client.post("/api/v1/analyses/local/", data, { timeout: 90000 })).data;
 }
 
 export async function createExport(videoId) {
@@ -50,9 +66,5 @@ export function resolveAssetUrl(path) {
 }
 
 export function getErrorMessage(error) {
-  return (
-    error?.response?.data?.error
-    || error?.message
-    || "请求失败，请稍后重试"
-  );
+  return error?.response?.data?.error || error?.message || "请求失败，请稍后重试";
 }

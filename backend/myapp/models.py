@@ -24,7 +24,7 @@ class Video(models.Model):
     def to_dict(self):
         return {
             "id": self.pk,
-            "bvid": self.bvid,
+            "bvid": self.metadata.get("video_bvid", self.bvid),
             "url": self.source_url,
             "title": self.title,
             "owner_name": self.owner_name,
@@ -75,6 +75,7 @@ class DanmakuSummary(models.Model):
     timeline = models.JSONField(default=list)
     peak_segments = models.JSONField(default=list)
     metrics = models.JSONField(default=dict)
+    insights = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -86,6 +87,7 @@ class DanmakuSummary(models.Model):
             "timeline": self.timeline,
             "peak_segments": self.peak_segments,
             "metrics": self.metrics,
+            "insights": self.insights,
             "updated_at": self.updated_at.isoformat(),
         }
 

@@ -6,6 +6,8 @@ from pathlib import Path
 
 import jieba
 
+from .insights import cooccurrence, summarize
+
 STOPWORDS_FILE = Path(__file__).resolve().parent.parent / "data" / "stopwords_zh.txt"
 
 
@@ -20,19 +22,26 @@ def load_stopwords():
     }
 
 
-def extract_top_words(danmaku_list, top_n=20):
-    text = " ".join(content for _, content in danmaku_list)
+def tokenize_message(text):
     chinese_text = " ".join(re.findall(r"[\u4e00-\u9fff]+", text))
     stopwords = load_stopwords()
-    words = [
+    return [
         word.strip()
         for word in jieba.cut(chinese_text)
         if len(word.strip()) >= 2 and word.strip() not in stopwords
     ]
+
+
+def rank_words(tokens, top_n):
+    counts = Counter(word for line in tokens for word in line)
     return [
         {"word": word, "count": count}
-        for word, count in Counter(words).most_common(top_n)
+        for word, count in counts.most_common(top_n)
     ]
+
+
+def extract_top_words(danmaku_list, top_n=20):
+    return rank_words((tokenize_message(text) for _, text in danmaku_list), top_n)
 
 
 def build_timeline(danmaku_list, bucket_seconds=10, duration_seconds=0):
@@ -64,8 +73,8 @@ def find_peak_segments(danmaku_times, window_seconds=3, limit=5):
             right += 1
         candidates.append(
             {
-                "start": round(start, 2),
-                "end": round(start + window_seconds, 2),
+                "start": start,
+                "end": start + window_seconds,
                 "count": right - left,
             }
         )
@@ -101,9 +110,15 @@ def analyze_danmaku(
     effective_duration = max(float(duration_seconds or 0), observed_duration, 1)
     total = len(danmaku_list)
     peak_value = peaks[0]["count"] if peaks else 0
+    tokens = [tokenize_message(text) for _, text in danmaku_list]
+    words = rank_words(tokens, top_n)
     return {
         "total_danmaku": total,
-        "top_words": extract_top_words(danmaku_list, top_n),
+        "top_words": words,
+        "insights": {
+            "sentiment": summarize(danmaku_list, timeline, peaks, bucket_seconds),
+            "cooccurrence": cooccurrence(tokens, words),
+        },
         "timeline": timeline,
         "peak_segments": peaks,
         "metrics": {
