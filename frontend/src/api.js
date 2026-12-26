@@ -28,6 +28,50 @@ export async function createAnalysis(payload) {
   return (await client.post("/api/v1/analyses/", payload)).data.task;
 }
 
+export async function getParts(url) {
+  await ensureCsrf();
+  return (await client.post("/api/v1/videos/parts/", { url })).data;
+}
+
+export async function compareVideos(ids) {
+  await ensureCsrf();
+  return (await client.post("/api/v1/comparisons/", { ids })).data;
+}
+
+export async function exportComparison(rows) {
+  await ensureCsrf();
+  try {
+    const { data } = await client.post(
+      "/api/v1/comparisons/",
+      {
+        ids: rows.map((r) => r.id),
+        versions: rows.map((r) => r.updated_at),
+        export: true,
+      },
+      { responseType: "blob" },
+    );
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(data);
+    link.download = "danmaku-comparison.xlsx";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  } catch (error) {
+    if (error.response?.data instanceof Blob) {
+      const raw = await error.response.data.text();
+      let message;
+      try {
+        message = JSON.parse(raw).error;
+      } catch {
+        message = "导出失败，请稍后重试";
+      }
+      throw new Error(message);
+    }
+    throw error;
+  }
+}
+
 export async function getTask(taskId) {
   return (await client.get(`/api/v1/tasks/${taskId}/`)).data.task;
 }

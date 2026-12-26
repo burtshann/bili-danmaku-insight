@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Comparison from "./components/Comparison";
 import {
   Activity,
   BarChart3,
@@ -80,6 +81,7 @@ function Metric({ icon: Icon, label, value, accent }) {
 }
 
 function App() {
+  const [comparing, setComparing] = useState(window.location.hash === "#compare");
   const [selected, setSelected] = useState(0);
   const [url, setUrl] = useState("");
   const [options, setOptions] = useState(initialOptions);
@@ -92,7 +94,7 @@ function App() {
 
   const loadHistory = useCallback(async () => {
     try {
-      setHistory(await getHistory());
+      setHistory(await getHistory(50));
     } catch {
       setHistory([]);
     }
@@ -260,338 +262,371 @@ function App() {
       </header>
 
       <main>
-        <section className="query-band" aria-labelledby="query-title">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">NEW ANALYSIS</span>
-              <h1 id="query-title">分析 Bilibili 视频弹幕</h1>
-            </div>
-            <span className="api-status">
-              <i /> {import.meta.env.MODE === "localpreview" ? "本机体验版" : "API v1"}
-            </span>
-          </div>
-
-          <form className="analysis-form" onSubmit={handleAnalyze}>
-            <label className="url-field">
-              <Search size={19} />
-              <span className="sr-only">Bilibili 视频链接或 BV 号</span>
-              <input
-                type="text"
-                value={url}
-                onChange={(event) => {
-                  setUrl(event.target.value);
-                  setError("");
-                }}
-                placeholder="粘贴视频链接或输入 BV 号"
-                required
-                disabled={Boolean(busyAction)}
-              />
-            </label>
-            <button className="primary-button" type="submit" disabled={Boolean(busyAction)}>
-              {busyAction === "analysis" ? (
-                <LoaderCircle className="spin" size={18} />
-              ) : (
-                <Play size={18} />
-              )}
-              {busyAction === "analysis" ? "分析中" : "开始分析"}
-            </button>
-          </form>
-
-          <div className="source-tools">
+        <nav className="mode-tabs" aria-label="分析模式">
+          {["单视频分析", "多视频对比"].map((label, i) => (
             <button
-              type="button"
+              key={label}
+              aria-pressed={comparing === Boolean(i)}
               disabled={Boolean(busyAction)}
               onClick={() => {
-                setUrl("https://www.bilibili.com/video/BV1qW4y1a7fU/");
-                setError("");
+                setComparing(Boolean(i));
+                window.history.replaceState(null, "", i ? "#compare" : "#single");
               }}
             >
-              <Play size={15} />
-              填入真实视频 · Python 导学
+              {label}
             </button>
-            <button type="button" disabled={Boolean(busyAction)} onClick={() => openLocal("demo")}>
-              <FlaskConical size={15} />
-              {busyAction === "demo" ? "正在分析…" : "体验模拟示例"}
-            </button>
-            <input
-              className="sr-only"
-              type="file"
-              accept=".xml,text/xml,application/xml"
-              id="xml-file"
-              tabIndex={-1}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) openLocal("xml", file);
-              }}
-            />
-            <button
-              type="button"
-              disabled={Boolean(busyAction)}
-              onClick={() => document.getElementById("xml-file").click()}
-            >
-              <FileUp size={15} />
-              {busyAction === "xml" ? "正在导入…" : "导入弹幕 XML"}
-            </button>
-            <span>UTF-8 · 最大 2 MiB · 片段原文会保存在分析历史中</span>
-          </div>
-          <details className="advanced-options">
-            <summary>分析参数</summary>
-            <div className="option-grid">
-              {[
-                ["top_n", "关键词数量", 5, 50],
-                ["bucket_seconds", "时间桶（秒）", 5, 60],
-                ["window_seconds", "峰值窗口（秒）", 1, 15],
-                ["peak_count", "精彩片段数量", 1, 10],
-              ].map(([key, label, min, max]) => (
-                <label key={key}>
-                  <span>{label}</span>
+          ))}
+        </nav>
+        <div hidden={!comparing}>
+          <Comparison
+            history={history}
+            busy={Boolean(busyAction)}
+            setBusy={setBusyAction}
+            refresh={loadHistory}
+            pollTask={pollTask}
+            options={initialOptions}
+          />
+        </div>
+        {!comparing && (
+          <>
+            <section className="query-band" aria-labelledby="query-title">
+              <div className="section-heading">
+                <div>
+                  <span className="eyebrow">NEW ANALYSIS</span>
+                  <h1 id="query-title">分析 Bilibili 视频弹幕</h1>
+                </div>
+                <span className="api-status">
+                  <i /> {import.meta.env.MODE === "localpreview" ? "本机体验版" : "API v1"}
+                </span>
+              </div>
+
+              <form className="analysis-form" onSubmit={handleAnalyze}>
+                <label className="url-field">
+                  <Search size={19} />
+                  <span className="sr-only">Bilibili 视频链接或 BV 号</span>
                   <input
-                    type="number"
-                    min={min}
-                    max={max}
-                    value={options[key]}
-                    onChange={(event) =>
-                      setOptions((current) => ({
-                        ...current,
-                        [key]: Number(event.target.value),
-                      }))
-                    }
+                    type="text"
+                    value={url}
+                    onChange={(event) => {
+                      setUrl(event.target.value);
+                      setError("");
+                    }}
+                    placeholder="粘贴视频链接或输入 BV 号"
+                    required
+                    disabled={Boolean(busyAction)}
                   />
                 </label>
-              ))}
-            </div>
-          </details>
-
-          {taskActive && (
-            <div className="progress-row" role="status">
-              <span>任务处理中</span>
-              <div className="progress-track">
-                <i style={{ width: `${progress}%` }} />
-              </div>
-              <strong>{progress}%</strong>
-            </div>
-          )}
-          {error && (
-            <div className="error-banner" role="alert">
-              {error}
-              {error.includes("已暂停在线请求") && (
-                <p>
-                  请在浏览器确认原视频能正常打开。若也显示 412，请检查 B
-                  站是否使用直连网络，稍后再试。也可以先查看下方历史记录或导入 XML。
-                </p>
-              )}
-            </div>
-          )}
-        </section>
-
-        {analysis ? (
-          <>
-            <section className="video-strip">
-              <div className="video-identity">
-                {video.cover_url ? (
-                  <img src={video.cover_url} alt="" referrerPolicy="no-referrer" />
-                ) : (
-                  <div className="cover-placeholder">
-                    <Play />
-                  </div>
-                )}
-                <div>
-                  <span>
-                    {metadata.local === "demo" ? (
-                      "模拟数据 · 离线示例"
-                    ) : metadata.local === "xml" ? (
-                      "本地文件 · 时长按最后一条估计"
-                    ) : (
-                      <>
-                        {video.bvid}
-                        {metadata.page ? ` · P${metadata.page}` : ""} ·{" "}
-                        {fromHistory ? "历史记录" : metadata.cached ? "缓存" : "在线读取"}
-                        {metadata.fetched_at &&
-                          ` · ${new Date(metadata.fetched_at).toLocaleString("zh-CN")}`}
-                      </>
-                    )}
-                  </span>
-                  <h2 title={video.title}>{video.title}</h2>
-                  <p>
-                    {video.owner_name || "未知 UP 主"} · {formatTime(video.duration_seconds)}
-                    {!metadata.local && " · 仅统计接口返回的弹幕，播放量为整部视频累计值"}
-                  </p>
-                </div>
-              </div>
-              <div className="action-row">
-                <button
-                  className="icon-text-button"
-                  type="button"
-                  onClick={handleExport}
-                  disabled={Boolean(busyAction)}
-                >
-                  <FileDown size={17} /> 导出 Excel
+                <button className="primary-button" type="submit" disabled={Boolean(busyAction)}>
+                  {busyAction === "analysis" ? (
+                    <LoaderCircle className="spin" size={18} />
+                  ) : (
+                    <Play size={18} />
+                  )}
+                  {busyAction === "analysis" ? "分析中" : "开始分析"}
                 </button>
-                {!metadata.local && (
-                  <button
-                    className="icon-text-button"
-                    type="button"
-                    onClick={handleDownload}
-                    disabled={Boolean(busyAction)}
-                  >
-                    <Download size={17} /> 下载视频
-                  </button>
-                )}
+              </form>
+
+              <div className="source-tools">
+                <button
+                  type="button"
+                  disabled={Boolean(busyAction)}
+                  onClick={() => {
+                    setUrl("https://www.bilibili.com/video/BV1qW4y1a7fU/");
+                    setError("");
+                  }}
+                >
+                  <Play size={15} />
+                  填入真实视频 · Python 导学
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(busyAction)}
+                  onClick={() => openLocal("demo")}
+                >
+                  <FlaskConical size={15} />
+                  {busyAction === "demo" ? "正在分析…" : "体验模拟示例"}
+                </button>
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept=".xml,text/xml,application/xml"
+                  id="xml-file"
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) openLocal("xml", file);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={Boolean(busyAction)}
+                  onClick={() => document.getElementById("xml-file").click()}
+                >
+                  <FileUp size={15} />
+                  {busyAction === "xml" ? "正在导入…" : "导入弹幕 XML"}
+                </button>
+                <span>UTF-8 · 最大 2 MiB · 片段原文会保存在分析历史中</span>
               </div>
-            </section>
-
-            <section className="metric-grid" aria-label="核心指标">
-              {metricItems.map((item) => (
-                <Metric key={item.label} {...item} />
-              ))}
-            </section>
-
-            <section className="dashboard-grid">
-              <Suspense fallback={<div className="chart-loading">分析载入中</div>}>
-                <MoodPanels key={analysisKey} analysis={analysis} onSelect={choosePeak} />
-              </Suspense>
-              <article className="panel timeline-panel">
-                <div className="panel-title">
-                  <div>
-                    <Activity size={18} />
-                    <h3>弹幕密度时间轴</h3>
-                  </div>
-                  <span>{analysis.metrics.bucket_seconds}s / 桶</span>
-                </div>
-                <Suspense fallback={<div className="chart-loading">图表载入中</div>}>
-                  <TimelineChart items={analysis.timeline} peaks={analysis.peak_segments} />
-                </Suspense>
-              </article>
-
-              <article className="panel peaks-panel" id="peak-detail">
-                <div className="panel-title">
-                  <div>
-                    <Sparkles size={18} />
-                    <h3>精彩片段</h3>
-                  </div>
-                  <span>{analysis.metrics.window_seconds}s 窗口</span>
-                </div>
-                <ol className="peak-list">
-                  {analysis.peak_segments.map((item, index) => (
-                    <li key={`${item.start}-${item.end}`}>
-                      <button
-                        type="button"
-                        className="peak-choice"
-                        aria-pressed={index === selected}
-                        onClick={() => setSelected(index)}
-                        disabled={!item.messages}
-                      >
-                        <span className="peak-rank">{String(index + 1).padStart(2, "0")}</span>
-                        <div>
-                          <strong>
-                            {formatTime(item.start)} - {formatTime(item.end)}
-                          </strong>
-                          <span>{item.count} 条弹幕</span>
-                        </div>
-                        {index === 0 && <span className="peak-label">最高峰</span>}
-                      </button>
-                    </li>
+              <details className="advanced-options">
+                <summary>分析参数</summary>
+                <div className="option-grid">
+                  {[
+                    ["top_n", "关键词数量", 5, 50],
+                    ["bucket_seconds", "时间桶（秒）", 5, 60],
+                    ["window_seconds", "峰值窗口（秒）", 1, 15],
+                    ["peak_count", "精彩片段数量", 1, 10],
+                  ].map(([key, label, min, max]) => (
+                    <label key={key}>
+                      <span>{label}</span>
+                      <input
+                        type="number"
+                        min={min}
+                        max={max}
+                        value={options[key]}
+                        onChange={(event) =>
+                          setOptions((current) => ({
+                            ...current,
+                            [key]: Number(event.target.value),
+                          }))
+                        }
+                      />
+                    </label>
                   ))}
-                </ol>
-                <Suspense fallback={null}>
-                  <PeakMessages
-                    key={analysisKey + "-" + selected}
-                    peak={peak}
-                    rank={selected + 1}
-                  />
-                </Suspense>
-              </article>
-
-              <article className="panel keyword-panel">
-                <div className="panel-title">
-                  <div>
-                    <BarChart3 size={18} />
-                    <h3>高频关键词</h3>
-                  </div>
-                  <span>Top {Math.min(10, analysis.top_words.length)}</span>
                 </div>
-                <Suspense fallback={<div className="chart-loading">图表载入中</div>}>
-                  <KeywordChart items={analysis.top_words} />
-                </Suspense>
-              </article>
+              </details>
 
-              {analysis.insights?.cooccurrence && (
-                <Suspense fallback={<div className="chart-loading">关系图载入中</div>}>
-                  <WordNetwork key={analysisKey} graph={analysis.insights.cooccurrence} />
-                </Suspense>
+              {taskActive && (
+                <div className="progress-row" role="status">
+                  <span>任务处理中</span>
+                  <div className="progress-track">
+                    <i style={{ width: `${progress}%` }} />
+                  </div>
+                  <strong>{progress}%</strong>
+                </div>
+              )}
+              {error && (
+                <div className="error-banner" role="alert">
+                  {error}
+                  {error.includes("已暂停在线请求") && (
+                    <p>
+                      请在浏览器确认原视频能正常打开。若也显示 412，请检查 B
+                      站是否使用直连网络，稍后再试。也可以先查看下方历史记录或导入 XML。
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {analysis ? (
+              <>
+                <section className="video-strip">
+                  <div className="video-identity">
+                    {video.cover_url ? (
+                      <img src={video.cover_url} alt="" referrerPolicy="no-referrer" />
+                    ) : (
+                      <div className="cover-placeholder">
+                        <Play />
+                      </div>
+                    )}
+                    <div>
+                      <span>
+                        {metadata.local === "demo" ? (
+                          "模拟数据 · 离线示例"
+                        ) : metadata.local === "xml" ? (
+                          "本地文件 · 时长按最后一条估计"
+                        ) : (
+                          <>
+                            {video.bvid}
+                            {metadata.page ? ` · P${metadata.page}` : ""} ·{" "}
+                            {fromHistory ? "历史记录" : metadata.cached ? "缓存" : "在线读取"}
+                            {metadata.fetched_at &&
+                              ` · ${new Date(metadata.fetched_at).toLocaleString("zh-CN")}`}
+                          </>
+                        )}
+                      </span>
+                      <h2 title={video.title}>{video.title}</h2>
+                      <p>
+                        {video.owner_name || "未知 UP 主"} · {formatTime(video.duration_seconds)}
+                        {!metadata.local && " · 仅统计接口返回的弹幕，播放量为整部视频累计值"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="action-row">
+                    <button
+                      className="icon-text-button"
+                      type="button"
+                      onClick={handleExport}
+                      disabled={Boolean(busyAction)}
+                    >
+                      <FileDown size={17} /> 导出 Excel
+                    </button>
+                    {!metadata.local && (
+                      <button
+                        className="icon-text-button"
+                        type="button"
+                        onClick={handleDownload}
+                        disabled={Boolean(busyAction)}
+                      >
+                        <Download size={17} /> 下载视频
+                      </button>
+                    )}
+                  </div>
+                </section>
+
+                <section className="metric-grid" aria-label="核心指标">
+                  {metricItems.map((item) => (
+                    <Metric key={item.label} {...item} />
+                  ))}
+                </section>
+
+                <section className="dashboard-grid">
+                  <Suspense fallback={<div className="chart-loading">分析载入中</div>}>
+                    <MoodPanels key={analysisKey} analysis={analysis} onSelect={choosePeak} />
+                  </Suspense>
+                  <article className="panel timeline-panel">
+                    <div className="panel-title">
+                      <div>
+                        <Activity size={18} />
+                        <h3>弹幕密度时间轴</h3>
+                      </div>
+                      <span>{analysis.metrics.bucket_seconds}s / 桶</span>
+                    </div>
+                    <Suspense fallback={<div className="chart-loading">图表载入中</div>}>
+                      <TimelineChart items={analysis.timeline} peaks={analysis.peak_segments} />
+                    </Suspense>
+                  </article>
+
+                  <article className="panel peaks-panel" id="peak-detail">
+                    <div className="panel-title">
+                      <div>
+                        <Sparkles size={18} />
+                        <h3>精彩片段</h3>
+                      </div>
+                      <span>{analysis.metrics.window_seconds}s 窗口</span>
+                    </div>
+                    <ol className="peak-list">
+                      {analysis.peak_segments.map((item, index) => (
+                        <li key={`${item.start}-${item.end}`}>
+                          <button
+                            type="button"
+                            className="peak-choice"
+                            aria-pressed={index === selected}
+                            onClick={() => setSelected(index)}
+                            disabled={!item.messages}
+                          >
+                            <span className="peak-rank">{String(index + 1).padStart(2, "0")}</span>
+                            <div>
+                              <strong>
+                                {formatTime(item.start)} - {formatTime(item.end)}
+                              </strong>
+                              <span>{item.count} 条弹幕</span>
+                            </div>
+                            {index === 0 && <span className="peak-label">最高峰</span>}
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                    <Suspense fallback={null}>
+                      <PeakMessages
+                        key={analysisKey + "-" + selected}
+                        peak={peak}
+                        rank={selected + 1}
+                      />
+                    </Suspense>
+                  </article>
+
+                  <article className="panel keyword-panel">
+                    <div className="panel-title">
+                      <div>
+                        <BarChart3 size={18} />
+                        <h3>高频关键词</h3>
+                      </div>
+                      <span>Top {Math.min(10, analysis.top_words.length)}</span>
+                    </div>
+                    <Suspense fallback={<div className="chart-loading">图表载入中</div>}>
+                      <KeywordChart items={analysis.top_words} />
+                    </Suspense>
+                  </article>
+
+                  {analysis.insights?.cooccurrence && (
+                    <Suspense fallback={<div className="chart-loading">关系图载入中</div>}>
+                      <WordNetwork key={analysisKey} graph={analysis.insights.cooccurrence} />
+                    </Suspense>
+                  )}
+                </section>
+              </>
+            ) : (
+              <section className="empty-state">
+                <div className="empty-mark">
+                  <Activity size={28} />
+                </div>
+                <h2>哪些瞬间让观众产生共鸣？</h2>
+                <p>输入 BV 号，或先用 374 条模拟弹幕体验情绪变化、片段原文和关键词共现。</p>
+                <button
+                  type="button"
+                  className="primary-button try-example"
+                  disabled={Boolean(busyAction)}
+                  onClick={() => openLocal("demo")}
+                >
+                  <FlaskConical size={17} />{" "}
+                  {busyAction === "demo" ? "分析模拟弹幕中…" : "查看示例分析"}
+                </button>
+              </section>
+            )}
+
+            <section className="history-section">
+              <div className="panel-title history-title">
+                <div>
+                  <History size={18} />
+                  <h3>最近分析</h3>
+                </div>
+                <button
+                  className="icon-button"
+                  type="button"
+                  onClick={loadHistory}
+                  title="刷新历史记录"
+                >
+                  <RefreshCw size={17} />
+                </button>
+              </div>
+              {history.length ? (
+                <div className="history-list">
+                  {history.slice(0, 12).map((item) => (
+                    <button
+                      className="history-item"
+                      key={item.video.id}
+                      type="button"
+                      disabled={Boolean(busyAction)}
+                      onClick={() => openLocal("history", item.video.id)}
+                    >
+                      <span className="history-cover">
+                        {item.video.cover_url ? (
+                          <img src={item.video.cover_url} alt="" referrerPolicy="no-referrer" />
+                        ) : (
+                          <Play size={18} />
+                        )}
+                      </span>
+                      <span className="history-copy">
+                        <strong title={item.video.title}>
+                          {item.video.metadata?.page && `P${item.video.metadata.page} · `}
+                          {item.video.title}
+                        </strong>
+                        <span>{item.video.owner_name || item.video.bvid}</span>
+                      </span>
+                      <span className="history-count">
+                        {formatNumber(item.analysis.total_danmaku)} 条
+                      </span>
+                      <Clock3 size={16} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="history-empty">暂无分析记录</p>
               )}
             </section>
           </>
-        ) : (
-          <section className="empty-state">
-            <div className="empty-mark">
-              <Activity size={28} />
-            </div>
-            <h2>哪些瞬间让观众产生共鸣？</h2>
-            <p>输入 BV 号，或先用 374 条模拟弹幕体验情绪变化、片段原文和关键词共现。</p>
-            <button
-              type="button"
-              className="primary-button try-example"
-              disabled={Boolean(busyAction)}
-              onClick={() => openLocal("demo")}
-            >
-              <FlaskConical size={17} />{" "}
-              {busyAction === "demo" ? "分析模拟弹幕中…" : "查看示例分析"}
-            </button>
-          </section>
         )}
-
-        <section className="history-section">
-          <div className="panel-title history-title">
-            <div>
-              <History size={18} />
-              <h3>最近分析</h3>
-            </div>
-            <button
-              className="icon-button"
-              type="button"
-              onClick={loadHistory}
-              title="刷新历史记录"
-            >
-              <RefreshCw size={17} />
-            </button>
-          </div>
-          {history.length ? (
-            <div className="history-list">
-              {history.map((item) => (
-                <button
-                  className="history-item"
-                  key={item.video.id}
-                  type="button"
-                  disabled={Boolean(busyAction)}
-                  onClick={() => openLocal("history", item.video.id)}
-                >
-                  <span className="history-cover">
-                    {item.video.cover_url ? (
-                      <img src={item.video.cover_url} alt="" referrerPolicy="no-referrer" />
-                    ) : (
-                      <Play size={18} />
-                    )}
-                  </span>
-                  <span className="history-copy">
-                    <strong title={item.video.title}>
-                      {item.video.metadata?.page && `P${item.video.metadata.page} · `}
-                      {item.video.title}
-                    </strong>
-                    <span>{item.video.owner_name || item.video.bvid}</span>
-                  </span>
-                  <span className="history-count">
-                    {formatNumber(item.analysis.total_danmaku)} 条
-                  </span>
-                  <Clock3 size={16} />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="history-empty">暂无分析记录</p>
-          )}
-        </section>
       </main>
     </div>
   );

@@ -1,6 +1,8 @@
 # 版本记录
 
-## 1.1.0（待发布）
+## 1.1.0
+
+[正式发布记录](https://github.com/burtshann/bili-danmaku-insight/releases/tag/v1.1.0)
 
 ### 分析工作台
 

@@ -1,5 +1,7 @@
 # Bili Danmaku Insight
 
+**第二阶段本机预览** · 从“多视频对比”选取 2–6 个视频或分集，查看逐项和整体统计，导出 Excel。[体验步骤与实测结果](docs/phase2.md)
+
 输入 B 站视频链接或 BV 号，查看观众在哪几秒集中发弹幕、当时在聊什么，以及哪些词经常一起出现。也可以导入本地弹幕 XML，或用内置的 374 条模拟弹幕离线体验。
 
 [本机运行与 412 排查](docs/phase1.md) · [版本变更](CHANGELOG.md) · [示例 XML](docs/sample-danmaku.xml)
