@@ -34,7 +34,7 @@ def sample(path, keys, size):
     return random.Random(110).sample(texts, size)
 
 
-def six(directory, batch):
+def six(directory, batch, *, raw=False):
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
@@ -53,6 +53,11 @@ def six(directory, batch):
                     group, truncation=True, padding=True, max_length=96, return_tensors="pt"
                 )
                 for text, row in zip(group, model(**inputs).logits.sigmoid(), strict=True):
+                    if raw:
+                        scores[text] = {
+                            model.config.id2label[k]: value for k, value in enumerate(row.tolist())
+                        }
+                        continue
                     scores[text] = [
                         model.config.id2label[int(k)]
                         for k in torch.argsort(row, descending=True)[:5]

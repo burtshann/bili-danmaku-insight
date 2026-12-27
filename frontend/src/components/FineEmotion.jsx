@@ -146,12 +146,14 @@ export default function FineEmotion({ data, total }) {
       </div>
       <p className="footnote">
         点击情绪名称定位最高峰，点击色块查看时段。每条最多 3 个情绪，比例可超过
-        100%。行为按规则估计，复读指相同文本出现至少 3 次。
+        100%。行为按规则估计。复读指
+        {data.repeat_window_seconds ? `${data.repeat_window_seconds} 秒内` : "全片中"}
+        相同文本至少出现 3 次，仅统计符合条件的弹幕。
       </p>
       <details>
         <summary>模型与统计说明</summary>
         <p>
-          {data.model} · ONNX CPU · {data.revision.slice(0, 8)} · {data.unique} 种文本 ·{" "}
+          {data.model} · ONNX CPU · {data.revision.slice(0, 8)} · {data.method} · {data.unique} 种文本 ·{" "}
           {(data.elapsed_ms / 1000).toFixed(2)} 秒
         </p>
         <p>

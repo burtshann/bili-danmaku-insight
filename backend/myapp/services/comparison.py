@@ -153,20 +153,30 @@ def comparison_xlsx(report):
         ),
     )
     if any(r["fine"] for r in rows):
-        entries = [
-            *rows,
-            {
-                "source": "合计",
-                "page": None,
-                "video_title": "同版本模型汇总",
-                "fine": overall["fine"],
-            },
-        ]
+        entries = list(rows)
+        if overall["fine"]:
+            entries.append(
+                {
+                    "source": "合计",
+                    "page": None,
+                    "video_title": "同模型与统计方法汇总",
+                    "fine": {**rows[0]["fine"], **overall["fine"]},
+                }
+            )
         append_rows(
             book.create_sheet("细粒度对比"),
-            ["来源", "分 P", "标题", "维度", "标签", "命中数"],
+            ["来源", "分 P", "标题", "维度", "标签", "命中数", "统计方法", "模型版本"],
             (
-                [r["source"], r["page"], r["video_title"], dimension, k, n]
+                [
+                    r["source"],
+                    r["page"],
+                    r["video_title"],
+                    dimension,
+                    k,
+                    n,
+                    r["fine"]["method"],
+                    r["fine"]["revision"],
+                ]
                 for r in entries
                 if r["fine"]
                 for key, dimension in (("counts", "情绪"), ("behaviors", "行为"))

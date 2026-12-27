@@ -324,7 +324,7 @@ function App() {
               : !modelReady
                 ? "本地模型未就绪，可用词典分析"
                 : options.emotion_mode === "fine"
-                  ? "12 类情绪 · 多标签 · 仅影响新分析"
+                  ? "11 类具体情绪、中性和待判断 · 多标签 · 仅影响新分析"
                   : "正面、中性、负面 · 仅影响新分析"}
           </small>
         </section>

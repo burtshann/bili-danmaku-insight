@@ -277,6 +277,7 @@ export function PeakMessages({ peak, rank }) {
                 {m.emotions
                   .map((k) => k + (m.rule_added.includes(k) ? "（规则补充）" : ""))
                   .join(" · ")}
+                {m.review_reason && "（" + m.review_reason + "）"}
                 {m.behaviors.length > 0 && " ｜ " + m.behaviors.join(" · ")}
               </small>
             )}

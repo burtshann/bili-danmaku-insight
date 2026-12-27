@@ -8,14 +8,15 @@ import math
 import re
 import time
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict, deque
 from functools import lru_cache
 from threading import Lock
 
 from setup_emotion import MODEL, REVISION, ROOT, WEIGHTS
 
 log = logging.getLogger(__name__)
-METHOD = "mmbert-zh-dm-v1"
+METHOD = "mmbert-zh-dm-v2"
+REPEAT_WINDOW_SECONDS = 10
 # Native labels with diffuse meanings (e.g. realization) do not imply an emotion.
 GROUPS = {
     "欢乐": ("joy", "amusement", "excitement"),
@@ -40,7 +41,7 @@ CUES = {
     "愤怒": "气死|生气|愤怒|火大|😡",
     "恐惧": "吓死|害怕|吓人|好恐怖|好可怕",
     "厌恶": "恶心|厌恶|讨厌|反胃|🤮",
-    "困惑": "看不懂|听不懂|没看懂|没听懂|不理解|一脸[懵蒙]|迷惑|懵了",
+    "困惑": "[看听]不懂|没[看听搞]?懂|没[看听搞]明白|不理解|一脸[懵蒙]|迷惑|懵了",
     "失望": "失望|白期待|大失所望",
     "期待": "期待|等不及|坐等|终于等到|迫不及待",
 }
@@ -48,12 +49,22 @@ PATTERNS = {label: re.compile(pattern) for label, pattern in CUES.items()}
 NEGATED = re.compile(
     r"(?:不|没|无|别|并非|不是|没有|白|一点也不)(?:太|好|很|那么|怎么|觉得|是|会|再|真|特别|敢|想|大|可)?$"
 )
+# An editing or playback complaint does not by itself establish anger or sadness.
+FEEDBACK = re.compile(
+    r"(?:运镜|转场|镜头|节奏|语速|讲得|讲的|说得|说的)(?:速度|移动|切换)?太[快慢晃]"
+    r"|(?:声音|音量|音乐|配乐|背景音|bgm)太[大小响吵]"
+    r"|(?:有点|看得|晃得)头晕|听不清|看不清"
+)
 ACTIONS = {
     "打卡": re.compile(r"打卡|签到|报到|到此一游|前来学习"),
     "玩梗": re.compile(r"玩梗|什么梗|[这那]个梗|前方高能|梦回|名场面|爷青[回结]"),
     "剧透提示": re.compile(r"剧透|剧终|结局是|后面会"),
     "科普提示": re.compile(r"科普|补充一下|纠正一下|正确的做法|准确地说"),
-    "提问": re.compile(r"[？?]|为什么|怎么办|怎么[弄做写用]|有没有|是不是|[吗嘛]$"),
+    "提问": re.compile(
+        r"[？?]|为什么|怎么(?:[办弄做写用]|安装|下载|解决|设置|运行)|有没有|是不是"
+        r"|(?:[吗嘛]|哪里|哪儿|哪个地方|什么地方|什么时候|(?<!没)(?<!没过)(?<!不管)(?:多少|多久|多高|多长)"
+        r"(?:米|秒|分钟|小时|天|钱|次)?)[啊呀呢哇]?[!。.]?$"
+    ),
 }
 BEHAVIORS = (*ACTIONS, "复读")
 LOCK = Lock()
@@ -82,6 +93,11 @@ def cues(text):
 
 
 def decide(scores, thresholds, text, supplement=True):
+    labels, added, _ = explain_decision(scores, thresholds, text, supplement)
+    return labels, added
+
+
+def explain_decision(scores, thresholds, text, supplement=True):
     """Independent sigmoid scores. Keep neutral and abstention mutually exclusive."""
     neutral = scores.get("neutral", 0)
     hits = {}
@@ -90,21 +106,29 @@ def decide(scores, thresholds, text, supplement=True):
             score = scores.get(k, 0)
             if score >= max(thresholds.get(k, 1), 0.30, neutral * 0.85):
                 hits[label] = max(hits.get(label, 0), score)
-    additions, negated = cues(text) if supplement else ([], set())
+    # Keep the tokenizer input intact, but tolerate spaces in Chinese cue phrases.
+    compact = text.replace(" ", "")
+    additions, negated = cues(compact) if supplement else ([], set())
+    feedback = supplement and "赞叹" not in additions and any(
+        not NEGATED.search(compact[max(0, m.start() - 10) : m.start()])
+        for m in FEEDBACK.finditer(compact)
+    )
+    if feedback:
+        hits.pop("赞叹", None)
     for label in negated:
         hits.pop(label, None)
     if additions:
         hits = {k: v for k, v in hits.items() if k in additions or v >= 0.5}
     labels = list(dict.fromkeys(additions + sorted(hits, key=hits.get, reverse=True)))[:3]
-    if not labels:
-        labels = [
-            "中性"
-            if not negated
-            and neutral >= max(0.5, thresholds.get("neutral", 0.5))
-            and neutral >= max(scores.values(), default=0)
-            else "待判断"
-        ]
-    return labels, [k for k in labels if k in additions and k not in hits]
+    if labels:
+        return labels, [k for k in labels if k in additions and k not in hits], ""
+    if feedback:
+        return ["待判断"], [], "有视听或节奏反馈，具体情绪不明确"
+    if negated:
+        return ["待判断"], [], "情绪词被否定"
+    if neutral >= max(0.5, thresholds.get("neutral", 0.5), max(scores.values(), default=0)):
+        return ["中性"], [], ""
+    return ["待判断"], [], "情绪证据不足"
 
 
 @lru_cache(maxsize=1)
@@ -152,9 +176,22 @@ def infer(unique):
     return predictions, thresholds
 
 
+def repeated_indices(items, texts, ordered):
+    """Mark the union of all qualifying triples, including their first two messages."""
+    recent = defaultdict(lambda: deque(maxlen=3))
+    repeated = set()
+    for idx in ordered:
+        group = recent[texts[idx]]
+        group.append(idx)
+        if len(group) == 3 and items[idx][0] <= items[group[0]][0] + REPEAT_WINDOW_SECONDS:
+            repeated.update(group)
+    return repeated
+
+
 def reduce_predictions(items, tokens, peaks, bucket_seconds, predictions, thresholds, duration=0):
     texts = [normalize(text) for _, text in items]
-    frequency = Counter(texts)
+    ordered = sorted(range(len(items)), key=lambda i: items[i][0])
+    repeated = repeated_indices(items, texts, ordered)
     counts = dict.fromkeys(CATEGORIES, 0)
     behaviors = dict.fromkeys(BEHAVIORS, 0)
     words = {k: Counter() for k in CATEGORIES}
@@ -169,15 +206,16 @@ def reduce_predictions(items, tokens, peaks, bucket_seconds, predictions, thresh
     windows = sorted(peak_index.values(), key=lambda p: p["start"])
     filled = Counter()
     extra = multi = 0
-    for idx in sorted(range(len(items)), key=lambda i: items[i][0]):
+    for idx in ordered:
         t, _ = items[idx]
         text = texts[idx]
         scores = predictions[text]
-        labels, added = decide(scores, thresholds, text)
+        labels, added, reason = explain_decision(scores, thresholds, text)
         extra += bool(added)
         multi += len(labels) > 1
-        actions = [k for k, rx in ACTIONS.items() if rx.search(text)]
-        if frequency[text] >= 3:
+        compact = text.replace(" ", "")
+        actions = [k for k, rx in ACTIONS.items() if rx.search(compact)]
+        if idx in repeated:
             actions.append("复读")
         for key in actions:
             behaviors[key] += 1
@@ -199,6 +237,7 @@ def reduce_predictions(items, tokens, peaks, bucket_seconds, predictions, thresh
                 m.update(
                     emotions=labels,
                     rule_added=added,
+                    review_reason=reason,
                     behaviors=actions,
                     model_top={
                         k: round(scores[k], 3)
@@ -212,6 +251,7 @@ def reduce_predictions(items, tokens, peaks, bucket_seconds, predictions, thresh
         "revision": REVISION,
         "counts": counts,
         "behaviors": behaviors,
+        "repeat_window_seconds": REPEAT_WINDOW_SECONDS,
         "multi": multi,
         "rule_added": extra,
         "seconds": span,
@@ -246,7 +286,7 @@ def recognize(items, tokens, peaks, bucket_seconds, duration=0):
         for p in peaks:
             p.pop("emotions", None)
             for m in p["messages"]:
-                for key in ("emotions", "behaviors", "rule_added", "model_top"):
+                for key in ("emotions", "behaviors", "rule_added", "model_top", "review_reason"):
                     m.pop(key, None)
         return {
             "warning": "本地模型运行失败，当前仅显示词典三分类。请检查模型文件与 CPU 运行环境。"

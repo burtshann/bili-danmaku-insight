@@ -114,6 +114,8 @@ def create_excel_export(video, summary):
         overview.append(["本地情绪模型", fine["model"]])
         overview.append(["模型版本", fine["revision"]])
         overview.append(["统计方法", fine["method"]])
+        if fine.get("repeat_window_seconds"):
+            overview.append(["复读窗口（秒，至少 3 条同文）", fine["repeat_window_seconds"]])
         overview.append(["规则补充（条）", fine["rule_added"]])
         overview.append(["多情绪（条）", fine["multi"]])
         append_rows(
@@ -181,7 +183,7 @@ def create_excel_export(video, summary):
                 "片段总条数",
                 "展示条数",
                 *(
-                    ["情绪", "规则补充", "互动行为", "模型原始前三项（独立分数）"]
+                    ["情绪", "规则补充", "互动行为", "模型原始前三项（独立分数）", "待判断原因"]
                     if fine.get("method")
                     else []
                 ),
@@ -201,6 +203,7 @@ def create_excel_export(video, summary):
                             "、".join(m["rule_added"]),
                             "、".join(m["behaviors"]),
                             " / ".join(f"{k} {v}" for k, v in m["model_top"].items()),
+                            m.get("review_reason", ""),
                         ]
                         if fine.get("method")
                         else []

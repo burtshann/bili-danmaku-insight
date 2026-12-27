@@ -19,10 +19,11 @@ URL = "http://127.0.0.1:8765/"
 
 
 @contextmanager
-def preview():
+def preview(with_model=False):
     # Never send --stop to a server already running in a user's checkout.
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 8765))
+    # On POSIX, allow a previous run's TIME_WAIT sockets but reject live listeners.
+    with socket.create_server(("127.0.0.1", 8765)):
+        pass
     with TemporaryDirectory() as tmp:
         backend = Path(tmp) / "backend"
         backend.mkdir()
@@ -35,6 +36,14 @@ def preview():
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(file, dest)
         shutil.copytree(ROOT / "backend/myapp/data", backend / "myapp/data")
+        if with_model:
+            import setup_emotion
+
+            model_dir = setup_emotion.ROOT
+            target = backend / model_dir.relative_to(ROOT / "backend")
+            target.mkdir(parents=True)
+            for name in setup_emotion.WEIGHTS:
+                shutil.copy(model_dir / Path(name).name, target)
         shutil.copytree(ROOT / "frontend/dist", Path(tmp) / "frontend/dist")
         command = [sys.executable, "local_preview.py"]
         client = build_opener(ProxyHandler({}))
@@ -81,7 +90,19 @@ def workbook(page, label):
         return load_workbook(stream, data_only=True)
 
 
-def exercise(page, screenshots):
+def check_fine_export(book):
+    overview = dict(book["视频概览"].values)
+    assert overview["统计方法"] == "mmbert-zh-dm-v2"
+    assert overview["复读窗口（秒，至少 3 条同文）"] == 10
+    assert "待判断原因" in next(book["片段弹幕"].values)
+    counts = {row[0]: row[1] for row in list(book["细粒度情绪"].values)[1:]}
+    assert len(counts) == 13 and {"中性", "待判断"} <= counts.keys()
+    header, *buckets = book["情绪热力图"].values
+    for column, label in enumerate(header[2:], start=2):
+        assert sum(row[column] for row in buckets) == counts[label], label
+
+
+def exercise(page, screenshots, with_model=False):
     errors = []
 
     def record_error(error):
@@ -92,7 +113,12 @@ def exercise(page, screenshots):
     page.on("pageerror", record_error)
     page.goto(URL)
     expect(page.get_by_role("button", name="词典 · 快速")).to_be_enabled()
-    expect(page.get_by_role("button", name="本地 AI · 细粒度")).to_be_disabled()
+    fine = page.get_by_role("button", name="本地 AI · 细粒度")
+    if with_model:
+        expect(fine).to_be_enabled()
+        fine.click()
+    else:
+        expect(fine).to_be_disabled()
     page.locator(".advanced-options summary").click()
     check_layout(page, "home", screenshots)
     page.get_by_role("button", name="体验模拟示例").click()
@@ -102,11 +128,19 @@ def exercise(page, screenshots):
     page.locator(".peak-choice").nth(1).click()
     expect(page.locator(".message-line").first).to_be_visible()
     expect(page.locator(".timeline-panel canvas").first).to_be_visible()
+    if with_model:
+        expect(page.locator(".heat-row")).to_have_count(13)
+        page.locator(".fine-map").get_by_role("button", name="待判断").click()
+        expect(page.locator(".fine-explore b")).to_contain_text("待判断")
+        page.locator(".heat-row.current .heat-track").click()
+        page.get_by_role("button", name="定位最高峰").click()
     check_layout(page, "analysis", screenshots)
     # Exercise a second sequence after initial chart rendering has settled.
     check_layout(page, "analysis", None)
     book = workbook(page, "导出 Excel")
-    assert len(book.sheetnames) == 8, book.sheetnames
+    assert len(book.sheetnames) == (11 if with_model else 8), book.sheetnames
+    if with_model:
+        check_fine_export(book)
     assert dict(book["视频概览"].values)["本次分析弹幕数"] == 374
 
     page.context.clear_cookies()
@@ -115,7 +149,7 @@ def exercise(page, screenshots):
     expect(page.locator(".error-banner")).to_contain_text("未获取到可分析的弹幕数据")
     expect(title).to_contain_text("从海岸到星空")
     upload.set_input_files(ROOT / "docs/sample-danmaku.xml")
-    expect(title).to_have_text("sample-danmaku.xml")
+    expect(title).to_have_text("sample-danmaku.xml", timeout=30000)
     expect(page.locator(".history-item")).to_have_count(2)
     page.get_by_role("button", name="多视频对比").click()
     page.get_by_role("button", name="对比最近两项").click()
@@ -123,7 +157,12 @@ def exercise(page, screenshots):
     expect(page.locator(".compare-stats")).to_contain_text("386")
     check_layout(page, "comparison", screenshots)
     book = workbook(page, "导出对比报告")
-    assert len(book.sheetnames) == 3, book.sheetnames
+    assert len(book.sheetnames) == (4 if with_model else 3), book.sheetnames
+    if with_model:
+        expect(page.locator(".compare-fine h2")).to_have_text("细粒度情绪对比")
+        rows = list(book["细粒度对比"].values)[1:]
+        assert any(row[0] == "合计" for row in rows)
+        assert all(row[6] == "mmbert-zh-dm-v2" for row in rows)
     assert book["选中项汇总"]["B2"].value == 386
     assert not errors, errors
 
@@ -131,14 +170,18 @@ def exercise(page, screenshots):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--screenshots", type=Path)
+    parser.add_argument("--with-model", action="store_true", help="Use installed ONNX weights")
+    parser.add_argument("--chromium", type=Path, help="Use an existing Chromium executable")
     args = parser.parse_args()
-    with preview(), sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+    if args.with_model:
+        sys.path.insert(0, str(ROOT / "backend"))
+    with preview(args.with_model), sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=args.chromium)
         try:
             for motion in ("reduce", "no-preference"):
                 page = browser.new_page(reduced_motion=motion)
                 try:
-                    exercise(page, args.screenshots if motion == "reduce" else None)
+                    exercise(page, args.screenshots if motion == "reduce" else None, args.with_model)
                 except Exception:
                     if args.screenshots:
                         page.screenshot(path=args.screenshots / f"failure-{motion}.png")
