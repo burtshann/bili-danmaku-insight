@@ -1,7 +1,7 @@
 import logging
 
 from celery import shared_task
-from django.db import close_old_connections
+from django.db import close_old_connections, transaction
 from django.utils import timezone
 
 from .models import AnalysisTask, DanmakuSummary, Video
@@ -49,8 +49,10 @@ def analyze_payload(payload, parameters):
     info["emotion_mode"] = (
         "fine" if result["insights"].get("emotion", {}).get("method") else "rules"
     )
-    video = save_video(payload["metadata"])
-    summary, _ = DanmakuSummary.objects.update_or_create(video=video, defaults=result)
+    # Keep the metadata and its summary consistent if saving either one fails.
+    with transaction.atomic():
+        video = save_video(payload["metadata"])
+        summary, _ = DanmakuSummary.objects.update_or_create(video=video, defaults=result)
     return video, {"video": video.to_dict(), "analysis": summary.to_dict()}
 
 

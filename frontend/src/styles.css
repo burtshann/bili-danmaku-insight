@@ -798,13 +798,35 @@ button:disabled {
   }
 }
 
+#peak-detail {
+  scroll-margin-top: 80px;
+}
+
+.option-grid label,
+.option-grid input {
+  min-width: 0;
+}
+
+.section-heading,
+.panel-title,
+.panel-title > div,
+.action-row {
+  flex-wrap: wrap;
+}
+
+.error-banner,
+.video-identity p,
+.panel-title {
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 900px) {
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .peaks-panel {
@@ -848,8 +870,12 @@ button:disabled {
     font-size: 20px;
   }
 
+  .section-heading {
+    gap: 8px;
+  }
+
   .analysis-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .option-grid {

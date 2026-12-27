@@ -14,16 +14,14 @@ const client = axios.create({
   timeout: 30_000,
 });
 
-let csrfReady = false;
-
 export async function hasEmotionModel() {
   return Boolean((await client.get("/api/v1/health/")).data.emotion_available);
 }
 
 async function ensureCsrf() {
-  if (!csrfReady) {
+  // Cookies can expire or be cleared while this tab stays open.
+  if (!document.cookie.split(";").some((part) => part.trim().startsWith("csrftoken="))) {
     await client.get("/api/v1/csrf/");
-    csrfReady = true;
   }
 }
 
@@ -114,5 +112,12 @@ export function resolveAssetUrl(path) {
 }
 
 export function getErrorMessage(error) {
-  return error?.response?.data?.error || error?.message || "请求失败，请稍后重试";
+  if (error?.response?.data?.error) return error.response.data.error;
+  if (error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT")
+    return "请求超时，分析可能仍在运行，请稍后刷新最近分析。";
+  if (error?.code === "ERR_NETWORK")
+    return "无法连接分析服务，请检查后端是否启动以及网络连接。";
+  if (error?.response?.status === 403)
+    return "请求验证失败，请刷新页面后重试。";
+  return error?.message || "请求失败，请稍后重试";
 }

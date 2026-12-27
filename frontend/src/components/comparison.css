@@ -266,6 +266,18 @@
   padding: 12px;
   border-radius: 6px;
 }
+@media (max-width: 420px) {
+  .mode-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .mode-tabs button {
+    padding: 11px 4px;
+  }
+}
+
 @media (max-width: 850px) {
   .compare-row,
   .compare-pick {
@@ -273,7 +285,8 @@
     gap: 14px;
   }
   .compare-stats {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow-wrap: anywhere;
   }
   .compare-stats strong {
     font-size: 20px;

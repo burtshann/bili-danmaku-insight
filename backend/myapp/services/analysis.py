@@ -1,5 +1,6 @@
 import math
 import re
+import unicodedata
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -23,14 +24,31 @@ def load_stopwords():
     }
 
 
+# Preserve technical terms without collecting link paths or standalone numbers.
+LINK = re.compile(r"(?:https?://|www\.)[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+", re.I)
+TOKEN = re.compile(r"[\u4e00-\u9fff]+|[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*(?:\+\+|#)?")
+TECH_NAMES = {
+    "c++": "C++",
+    "c#": "C#",
+    "python": "Python",
+    "javascript": "JavaScript",
+    "node.js": "Node.js",
+    "ai": "AI",
+    "api": "API",
+}
+
+
 def tokenize_message(text):
-    chinese_text = " ".join(re.findall(r"[\u4e00-\u9fff]+", text))
+    cleaned = LINK.sub(" ", unicodedata.normalize("NFKC", text)).casefold()
     stopwords = load_stopwords()
-    return [
-        word.strip()
-        for word in jieba.cut(chinese_text)
-        if len(word.strip()) >= 2 and word.strip() not in stopwords
-    ]
+    words = []
+    for match in TOKEN.finditer(cleaned):
+        token = match.group()
+        if "\u4e00" <= token[0] <= "\u9fff":
+            words.extend(w for w in jieba.cut(token) if len(w) >= 2 and w not in stopwords)
+        elif 2 <= len(token) <= 48 and token not in stopwords:
+            words.append(TECH_NAMES.get(token, token))
+    return words
 
 
 def rank_words(tokens, top_n):

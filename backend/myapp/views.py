@@ -3,6 +3,7 @@ import json
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
@@ -26,7 +27,7 @@ from .tasks import analyze_payload
 def parse_json_body(request):
     try:
         body = json.loads(request.body.decode("utf-8") or "{}")
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:
         raise InputValidationError("请求体必须是有效的 JSON") from exc
     if not isinstance(body, dict):
         raise InputValidationError("请求体必须是 JSON 对象")
@@ -61,7 +62,8 @@ def create_task(kind, source_url, parameters=None):
     except Exception as exc:
         task.status = AnalysisTask.Status.FAILED
         task.error_message = "任务队列暂时不可用，请稍后重试"
-        task.save(update_fields=["status", "error_message"])
+        task.completed_at = timezone.now()
+        task.save(update_fields=["status", "error_message", "completed_at"])
         raise RuntimeError("任务队列暂时不可用，请稍后重试") from exc
     task.refresh_from_db()
     return task

@@ -74,8 +74,10 @@ def analysis_url(value):
 
 
 def parse_bounded_int(value, name, default, minimum, maximum):
-    if value in {None, ""}:
+    if value is None or value == "":
         return default
+    if type(value) not in (int, str):
+        raise InputValidationError(f"{name}必须是整数")
     try:
         parsed = int(value)
     except (TypeError, ValueError) as exc:
