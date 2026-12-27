@@ -50,15 +50,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Review dependency advisories
         working-directory: frontend
-        run: |
-          if ! npm audit --audit-level=high; then
-            # Preview compatible fixes without changing the inputs used by the build.
-            mkdir "$RUNNER_TEMP/audit"
-            cp package.json package-lock.json "$RUNNER_TEMP/audit/"
-            (cd "$RUNNER_TEMP/audit" && npm audit fix --package-lock-only --ignore-scripts --no-fund) || true
-            diff -U 1 package-lock.json "$RUNNER_TEMP/audit/package-lock.json" || true
-            exit 1
-          fi
+        run: npm audit --audit-level=high
       - name: Install dependencies
         working-directory: frontend
         run: npm ci

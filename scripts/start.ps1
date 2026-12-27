@@ -51,6 +51,11 @@ try {
         '"{0}" --host 127.0.0.1 --port 5173 --strictPort' -f $vitePath
     ) -WorkingDirectory $frontendPath -WindowStyle Hidden -PassThru
 
+    # Vite can rewrite the command line shown by Windows. Keep its process
+    # identity in the local dependency directory, including the creation time.
+    $identity = "{0}:{1}" -f $frontend.Id, $frontend.StartTime.ToUniversalTime().Ticks
+    Set-Content -LiteralPath (Join-Path $frontendPath "node_modules\.insight-vite") -Value $identity -Encoding Ascii
+
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     do {
         if ($backend.HasExited -or $frontend.HasExited) {
