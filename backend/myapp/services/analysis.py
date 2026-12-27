@@ -1,3 +1,4 @@
+import heapq
 import math
 import re
 import unicodedata
@@ -38,17 +39,30 @@ TECH_NAMES = {
 }
 
 
-def tokenize_message(text):
+def tokenize_message(text, cut=jieba.cut):
     cleaned = LINK.sub(" ", unicodedata.normalize("NFKC", text)).casefold()
     stopwords = load_stopwords()
     words = []
     for match in TOKEN.finditer(cleaned):
         token = match.group()
         if "\u4e00" <= token[0] <= "\u9fff":
-            words.extend(w for w in jieba.cut(token) if len(w) >= 2 and w not in stopwords)
+            words.extend(w for w in cut(token) if len(w) >= 2 and w not in stopwords)
         elif 2 <= len(token) <= 48 and token not in stopwords:
             words.append(TECH_NAMES.get(token, token))
     return words
+
+
+def tokenize_batch(items):
+    # Scope both caches to this analysis. Reuse fragments even if numbers or URLs vary.
+    @lru_cache(maxsize=1024)
+    def cut(token):
+        return tuple(jieba.cut(token))
+
+    @lru_cache(maxsize=1024)
+    def words(text):
+        return tokenize_message(text, cut)
+
+    return [words(text) for _, text in items]
 
 
 def rank_words(tokens, top_n):
@@ -87,25 +101,19 @@ def find_peak_segments(danmaku_times, window_seconds=3, limit=5):
         right = max(right, left)
         while right < len(times) and times[right] < start + window_seconds:
             right += 1
-        candidates.append(
-            {
-                "start": start,
-                "end": start + window_seconds,
-                "count": right - left,
-            }
-        )
+        # For equal starts, only the first window includes every tied message.
+        if left == 0 or times[left - 1] != start:
+            candidates.append((left - right, start))
 
+    # Keep the original greedy priority without sorting or allocating a dict per message.
+    heapq.heapify(candidates)
     selected = []
-    for candidate in sorted(candidates, key=lambda item: (-item["count"], item["start"])):
-        overlaps = any(
-            candidate["start"] < existing["end"] and candidate["end"] > existing["start"]
-            for existing in selected
-        )
-        if not overlaps:
-            selected.append(candidate)
-        if len(selected) >= limit:
-            break
-    return sorted(selected, key=lambda item: (-item["count"], item["start"]))
+    while candidates and len(selected) < limit:
+        negative_count, start = heapq.heappop(candidates)
+        end = start + window_seconds
+        if not any(start < p["end"] and end > p["start"] for p in selected):
+            selected.append({"start": start, "end": end, "count": -negative_count})
+    return selected
 
 
 def analyze_danmaku(
@@ -127,7 +135,7 @@ def analyze_danmaku(
     effective_duration = max(float(duration_seconds or 0), observed_duration, 1)
     total = len(danmaku_list)
     peak_value = peaks[0]["count"] if peaks else 0
-    tokens = [tokenize_message(text) for _, text in danmaku_list]
+    tokens = tokenize_batch(danmaku_list)
     words = rank_words(tokens, top_n)
     insights = {
         "sentiment": summarize(danmaku_list, timeline, peaks, bucket_seconds),

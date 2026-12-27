@@ -8,7 +8,7 @@ import math
 import re
 import time
 import unicodedata
-from collections import Counter, defaultdict, deque
+from collections import Counter, OrderedDict, defaultdict, deque
 from functools import lru_cache
 from threading import Lock
 
@@ -151,17 +151,30 @@ def runtime():
     tokenizer.enable_padding(pad_id=0)
     config = json.loads((ROOT / "config.json").read_text("utf-8"))
     names = [config["id2label"][str(i)] for i in range(28)]
-    return session, tokenizer, names, json.loads((ROOT / "thresholds.json").read_text("utf-8"))
+    thresholds = json.loads((ROOT / "thresholds.json").read_text("utf-8"))
+    return session, tokenizer, names, thresholds, OrderedDict()
+
+
+def batch_scores(cache, texts, compute):
+    # Quantized scores can depend on the other rows and padding. Never mix batches.
+    # Only retain a digest and numeric scores, scoped to this loaded model.
+    key = hashlib.sha256(json.dumps(texts, ensure_ascii=False).encode()).digest()
+    if key not in cache:
+        cache[key] = compute(texts)
+        if len(cache) > 256:
+            cache.popitem(last=False)
+    else:
+        cache.move_to_end(key)
+    return cache[key]
 
 
 def infer(unique):
     import numpy as np
 
-    session, tokenizer, names, thresholds = runtime()
-    predictions = {}
-    for i in range(0, len(unique), 24):
-        texts = unique[i : i + 24]
-        enc = tokenizer.encode_batch([s[:512] for s in texts])
+    session, tokenizer, names, thresholds, cache = runtime()
+
+    def compute(texts):
+        enc = tokenizer.encode_batch(texts)
         logits = session.run(
             ["logits"],
             {
@@ -171,7 +184,13 @@ def infer(unique):
         )[0]
         if logits.shape != (len(texts), len(names)) or not np.isfinite(logits).all():
             raise ValueError("invalid emotion output")
-        for s, vec in zip(texts, 1 / (1 + np.exp(-np.clip(logits, -60, 60))), strict=True):
+        return 1 / (1 + np.exp(-np.clip(logits, -60, 60)))
+
+    predictions = {}
+    for i in range(0, len(unique), 24):
+        texts = unique[i : i + 24]
+        scores = batch_scores(cache, [s[:512] for s in texts], compute)
+        for s, vec in zip(texts, scores, strict=True):
             predictions[s] = dict(zip(names, vec.tolist(), strict=True))
     return predictions, thresholds
 
