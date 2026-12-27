@@ -72,3 +72,39 @@ jobs:
           name: preview-images
           path: preview-images/*.png
           retention-days: 7
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "20.19"
+      - name: Install and exercise Windows development scripts
+        shell: powershell
+        run: |
+          & .\scripts\setup.ps1
+          try {
+              & .\scripts\start.ps1 -NoBrowser
+          }
+          finally {
+              & .\scripts\stop.ps1
+          }
+          Start-Sleep -Seconds 2
+          $listeners = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+          if ($listeners.Port -contains 5173 -or $listeners.Port -contains 8000) {
+              throw "Development server still running after shutdown"
+          }
+          $other = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 5173)
+          $other.Start()
+          try {
+              & .\scripts\stop.ps1
+              if (-not $other.Server.IsBound) { throw "Unrelated listener was stopped" }
+          }
+          finally {
+              $other.Stop()
+          }
