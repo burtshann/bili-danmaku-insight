@@ -78,6 +78,8 @@ def check_layout(page, name, screenshots):
             "requestAnimationFrame(() => resolve(true))))"
         )
         if screenshots and width in (390, 1280):
+            # A sticky header otherwise covers the selected panel in full-page captures.
+            page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
             page.screenshot(path=screenshots / f"{name}-{width}.png", full_page=True)
         content = page.evaluate("document.documentElement.scrollWidth")
         assert content <= width + 1, (name, width, content)
