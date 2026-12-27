@@ -111,3 +111,16 @@ jobs:
           finally {
               $other.Stop()
           }
+      - name: Build and exercise Windows ZIP in a fresh folder
+        shell: powershell
+        run: |
+          python scripts/package_preview.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $package = Get-Item build\*-windows.zip
+          python scripts/check_package.py $package.FullName
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-preview
+          path: build/*-windows.zip
+          retention-days: 7
+          if-no-files-found: error

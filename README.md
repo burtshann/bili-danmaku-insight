@@ -58,7 +58,9 @@ flowchart LR
 
 ### Windows 单端口预览
 
-首次运行需要 Python 3.12、Node.js 20.17 以上版本和 npm。在仓库根目录打开 PowerShell 执行以下命令。
+**使用 Windows 预览包** 时，只需安装 Python 3.12 x64，完整解压后双击 `Start-Insights.cmd`。首次联网安装依赖，其后可离线分析模拟示例和 XML。双击 `Check-Insights.cmd` 自检，双击 `Install-Insights.cmd` 修复安装。详见[安装与升级](docs/windows-preview.md)。
+
+**使用源码** 时，还需要 Node.js 20.17 以上版本和 npm。双击 `Install-Insights.cmd` 安装并构建，也可以在仓库根目录打开 PowerShell 手动执行以下命令。
 
 ```powershell
 py -3.12 -m venv backend/.venv
@@ -71,6 +73,8 @@ Pop-Location
 ```
 
 打开 [127.0.0.1:8765](http://127.0.0.1:8765/)。之后可以双击 `Start-Insights.cmd` 启动，双击 `Stop-Insights.cmd` 停止。修改前端后需重新以 `localpreview` 模式构建。预览使用独立的 SQLite 数据库，首次启动会自动迁移。
+
+在已安装前端依赖的源码仓库里，运行 `python scripts/package_preview.py` 生成 `build/` 下的开发预览 ZIP。脚本重新构建前端，只打包运行文件、示例 XML 和使用说明。运行 `python scripts/check_package.py <ZIP路径>` 验证解压、启动和关停。Windows 还会验证全新安装。详见[性能基准](docs/performance.md)。
 
 ### 前后端分开开发
 
