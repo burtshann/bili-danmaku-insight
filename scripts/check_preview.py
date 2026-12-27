@@ -64,8 +64,10 @@ def preview():
 def check_layout(page, name, screenshots):
     for width in (320, 390, 768, 1280):
         page.set_viewport_size({"width": width, "height": 900})
-        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => "
-                      "requestAnimationFrame(() => resolve(true))))")
+        page.evaluate(
+            "() => new Promise(resolve => requestAnimationFrame(() => "
+            "requestAnimationFrame(() => resolve(true))))"
+        )
         if screenshots and width in (390, 1280):
             page.screenshot(path=screenshots / f"{name}-{width}.png", full_page=True)
         content = page.evaluate("document.documentElement.scrollWidth")
@@ -81,7 +83,13 @@ def workbook(page, label):
 
 def exercise(page, screenshots):
     errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def record_error(error):
+        details = f"{page.url} {page.viewport_size} {error.stack or error.message}"
+        print(details, flush=True)
+        errors.append(details)
+
+    page.on("pageerror", record_error)
     page.goto(URL)
     expect(page.get_by_role("button", name="词典 · 快速")).to_be_enabled()
     expect(page.get_by_role("button", name="本地 AI · 细粒度")).to_be_disabled()
@@ -93,7 +101,10 @@ def exercise(page, screenshots):
     expect(page.locator(".peak-choice")).to_have_count(5)
     page.locator(".peak-choice").nth(1).click()
     expect(page.locator(".message-line").first).to_be_visible()
+    expect(page.locator(".timeline-panel canvas").first).to_be_visible()
     check_layout(page, "analysis", screenshots)
+    # Exercise a second sequence after initial chart rendering has settled.
+    check_layout(page, "analysis", None)
     book = workbook(page, "导出 Excel")
     assert len(book.sheetnames) == 8, book.sheetnames
     assert dict(book["视频概览"].values)["本次分析弹幕数"] == 374
@@ -124,7 +135,16 @@ def main():
     with preview(), sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
-            exercise(browser.new_page(reduced_motion="reduce"), args.screenshots)
+            for motion in ("reduce", "no-preference"):
+                page = browser.new_page(reduced_motion=motion)
+                try:
+                    exercise(page, args.screenshots if motion == "reduce" else None)
+                except Exception:
+                    if args.screenshots:
+                        page.screenshot(path=args.screenshots / f"failure-{motion}.png")
+                    raise
+                finally:
+                    page.close()
         finally:
             browser.close()
     print("Preview startup, analysis, imports, exports, comparison and shutdown passed.")

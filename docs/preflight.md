@@ -69,7 +69,7 @@ python -m playwright install chromium
 python scripts/check_preview.py --screenshots preview-images
 ```
 
-浏览器脚本在临时目录启动独立的 SQLite 预览，检查 Cookie 清除后的请求、两份 Excel 的内容，以及 320、390、768、1280 像素宽度下的页面溢出。省略 `--screenshots preview-images` 可跳过截图。截图只使用仓库示例。
+浏览器脚本在临时目录启动独立的 SQLite 预览，分别在默认和减少动态效果两种设置下检查 Cookie 清除后的请求、两份 Excel 的内容，以及 320、390、768、1280 像素宽度下的页面溢出。省略 `--screenshots preview-images` 可跳过截图。截图只使用仓库示例。
 
 ## 解释结果时的边界
 

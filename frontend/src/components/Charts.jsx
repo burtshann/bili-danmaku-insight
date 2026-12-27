@@ -47,8 +47,9 @@ export function TimelineChart({ items = [], peaks = [] }) {
     tooltip: {
       trigger: "axis",
       formatter(params) {
-        const point = params[0];
-        const item = items[point.dataIndex];
+        const point = params?.[0];
+        const item = items[point?.dataIndex];
+        if (!item || !Array.isArray(point?.data)) return "";
         return `${item.start}s - ${item.end}s<br/>弹幕 ${point.data[1]} 条`;
       },
     },

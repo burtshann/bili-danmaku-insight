@@ -31,7 +31,8 @@ export default function EChart({ option, ariaLabel, onPoint, gridClick = false }
     if (!containerRef.current) return undefined;
 
     const chart = echarts.init(containerRef.current);
-    chart.setOption(option);
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    chart.setOption(reducedMotion ? { ...option, animation: false } : option);
     if (gridClick) {
       // A time bucket can be narrower than a marker. Accept its whole vertical strip.
       chart.getZr().on("click", ({ offsetX, offsetY }) => {
@@ -42,8 +43,15 @@ export default function EChart({ option, ariaLabel, onPoint, gridClick = false }
     } else {
       chart.on("click", (event) => click.current?.(event));
     }
-    const resizeObserver = new ResizeObserver(() => chart.resize());
-    resizeObserver.observe(containerRef.current);
+    const target = containerRef.current;
+    const resizeObserver = new ResizeObserver(() => {
+      if (chart.isDisposed() || !target.clientWidth || !target.clientHeight) return;
+      if (target.clientWidth === chart.getWidth() && target.clientHeight === chart.getHeight()) {
+        return;
+      }
+      chart.resize({ animation: { duration: 0 } });
+    });
+    resizeObserver.observe(target);
 
     return () => {
       resizeObserver.disconnect();
