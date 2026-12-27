@@ -950,3 +950,35 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+.history-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: #64748a;
+}
+
+.history-tools input,
+.history-tools select {
+  border: 1px solid #cfd3da;
+  background: #fafbfc;
+  color: #343840;
+  border-radius: 6px;
+  font: inherit;
+  height: 36px;
+  padding: 0 10px;
+}
+
+.history-tools input {
+  min-width: 0;
+  flex: 1 1 210px;
+  max-width: 380px;
+}
+
+.history-more {
+  display: flex;
+  margin: 12px auto 0;
+}

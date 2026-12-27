@@ -127,7 +127,11 @@ def exercise(page, screenshots, with_model=False):
     expect(page.locator(".peak-choice")).to_have_count(5)
     page.locator(".peak-choice").nth(1).click()
     expect(page.locator(".message-line").first).to_be_visible()
-    expect(page.locator(".timeline-panel canvas").first).to_be_visible()
+    timeline = page.locator(".timeline-panel canvas").first
+    expect(timeline).to_be_visible()
+    # The strongest demo peak is near 151 s, halfway through the five-minute video.
+    timeline.click()
+    expect(page.locator(".peak-choice").first).to_have_attribute("aria-pressed", "true")
     if with_model:
         expect(page.locator(".heat-row")).to_have_count(13)
         page.locator(".fine-map").get_by_role("button", name="待判断").click()
@@ -141,7 +145,11 @@ def exercise(page, screenshots, with_model=False):
     assert len(book.sheetnames) == (11 if with_model else 8), book.sheetnames
     if with_model:
         check_fine_export(book)
-    assert dict(book["视频概览"].values)["本次分析弹幕数"] == 374
+    overview = dict(book["视频概览"].values)
+    assert overview["本次分析弹幕数"] == 374
+    assert overview["时间轴分段（秒）"] == 10
+    assert overview["高峰窗口（秒）"] == 3
+    assert overview["高峰片段数"] == 5
 
     page.context.clear_cookies()
     upload = page.locator("#xml-file")
@@ -150,6 +158,16 @@ def exercise(page, screenshots, with_model=False):
     expect(title).to_contain_text("从海岸到星空")
     upload.set_input_files(ROOT / "docs/sample-danmaku.xml")
     expect(title).to_have_text("sample-danmaku.xml", timeout=30000)
+    expect(page.locator(".history-item")).to_have_count(2)
+    search = page.get_by_role("searchbox", name="搜索最近分析")
+    search.fill("SAMPLE")
+    expect(page.locator(".history-item")).to_have_count(1)
+    expect(page.locator(".history-item")).to_contain_text("sample-danmaku.xml")
+    mode = page.get_by_label("筛选历史情绪模式")
+    mode.select_option("rules" if with_model else "fine")
+    expect(page.locator(".history-empty")).to_have_text("没有匹配的分析记录")
+    mode.select_option("")
+    search.fill("")
     expect(page.locator(".history-item")).to_have_count(2)
     page.get_by_role("button", name="多视频对比").click()
     page.get_by_role("button", name="对比最近两项").click()

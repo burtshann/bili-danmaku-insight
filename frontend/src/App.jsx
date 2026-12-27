@@ -84,6 +84,106 @@ function Metric({ icon: Icon, label, value, accent }) {
   );
 }
 
+function RecentAnalyses({ history, failed, loadHistory, busyAction, openLocal }) {
+  const [query, setQuery] = useState("");
+  const [mode, setMode] = useState("");
+  const [limit, setLimit] = useState(12);
+  const term = query.trim().toLowerCase();
+  const matches = history.filter(({ video }) => {
+    const current = video.metadata?.emotion_mode === "fine" ? "fine" : "rules";
+    const fields = [video.title, video.bvid, video.owner_name, video.metadata?.part_title];
+    return (!mode || mode === current) && fields.join(" ").toLowerCase().includes(term);
+  });
+  return (
+    <section className="history-section">
+      <div className="panel-title history-title">
+        <div>
+          <History size={18} />
+          <h3>最近分析</h3>
+        </div>
+        <button
+          className="icon-button"
+          type="button"
+          onClick={loadHistory}
+          title="刷新历史记录"
+        >
+          <RefreshCw size={17} />
+        </button>
+      </div>
+      {failed && <p className="history-empty" role="alert">历史记录刷新失败，请稍后重试。</p>}
+      {history.length > 0 && (
+        <div className="history-tools">
+          <input
+            type="search"
+            placeholder="搜索标题、BV 号或 UP 主"
+            aria-label="搜索最近分析"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setLimit(12);
+            }}
+          />
+          <select
+            aria-label="筛选历史情绪模式"
+            value={mode}
+            onChange={(event) => {
+              setMode(event.target.value);
+              setLimit(12);
+            }}
+          >
+            <option value="">全部模式</option>
+            <option value="fine">本地 AI</option>
+            <option value="rules">词典</option>
+          </select>
+          <span role="status">最近 {history.length} 条中匹配 {matches.length} 条</span>
+        </div>
+      )}
+      {matches.length ? (
+        <div className="history-list">
+          {matches.slice(0, limit).map((item) => (
+            <button
+              className="history-item"
+              key={item.video.id}
+              type="button"
+              disabled={Boolean(busyAction)}
+              onClick={() => openLocal("history", item.video.id)}
+            >
+              <span className="history-cover">
+                {item.video.cover_url ? (
+                  <img src={item.video.cover_url} alt="" referrerPolicy="no-referrer" />
+                ) : (
+                  <Play size={18} />
+                )}
+              </span>
+              <span className="history-copy">
+                <strong title={item.video.title}>
+                  {item.video.metadata?.page && `P${item.video.metadata.page} · `}
+                  {item.video.title}
+                </strong>
+                <span>
+                  {item.video.metadata?.emotion_mode === "fine" ? "本地 AI · " : ""}
+                  {item.video.owner_name || item.video.bvid}
+                </span>
+              </span>
+              <span className="history-count">
+                {formatNumber(item.analysis.total_danmaku)} 条
+              </span>
+              <Clock3 size={16} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        !failed && <p className="history-empty">{history.length ? "没有匹配的分析记录" : "暂无分析记录"}</p>
+      )}
+      {matches.length > limit && (
+        <button type="button" className="icon-text-button history-more" onClick={() => setLimit(limit + 12)}>
+          显示更多记录
+        </button>
+      )}
+    </section>
+  );
+}
+
 function App() {
   const [comparing, setComparing] = useState(window.location.hash === "#compare");
   const [selected, setSelected] = useState(0);
@@ -108,6 +208,7 @@ function App() {
   const [task, setTask] = useState(null);
   const [result, setResult] = useState(null);
   const [fromHistory, setFromHistory] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState("");
   const [busyAction, setBusyAction] = useState("");
@@ -115,8 +216,9 @@ function App() {
   const loadHistory = useCallback(async () => {
     try {
       setHistory(await getHistory(50));
+      setHistoryFailed(false);
     } catch {
-      setHistory([]);
+      setHistoryFailed(true);
     }
   }, []);
 
@@ -554,7 +656,11 @@ function App() {
                       <span>{analysis.metrics.bucket_seconds}s / 桶</span>
                     </div>
                     <Suspense fallback={<div className="chart-loading">图表载入中</div>}>
-                      <TimelineChart items={analysis.timeline} peaks={analysis.peak_segments} />
+                      <TimelineChart
+                        items={analysis.timeline}
+                        peaks={analysis.peak_segments}
+                        onSelect={choosePeak}
+                      />
                     </Suspense>
                   </article>
 
@@ -636,59 +742,13 @@ function App() {
               </section>
             )}
 
-            <section className="history-section">
-              <div className="panel-title history-title">
-                <div>
-                  <History size={18} />
-                  <h3>最近分析</h3>
-                </div>
-                <button
-                  className="icon-button"
-                  type="button"
-                  onClick={loadHistory}
-                  title="刷新历史记录"
-                >
-                  <RefreshCw size={17} />
-                </button>
-              </div>
-              {history.length ? (
-                <div className="history-list">
-                  {history.slice(0, 12).map((item) => (
-                    <button
-                      className="history-item"
-                      key={item.video.id}
-                      type="button"
-                      disabled={Boolean(busyAction)}
-                      onClick={() => openLocal("history", item.video.id)}
-                    >
-                      <span className="history-cover">
-                        {item.video.cover_url ? (
-                          <img src={item.video.cover_url} alt="" referrerPolicy="no-referrer" />
-                        ) : (
-                          <Play size={18} />
-                        )}
-                      </span>
-                      <span className="history-copy">
-                        <strong title={item.video.title}>
-                          {item.video.metadata?.page && `P${item.video.metadata.page} · `}
-                          {item.video.title}
-                        </strong>
-                        <span>
-                          {item.video.metadata?.emotion_mode === "fine" ? "本地 AI · " : ""}
-                          {item.video.owner_name || item.video.bvid}
-                        </span>
-                      </span>
-                      <span className="history-count">
-                        {formatNumber(item.analysis.total_danmaku)} 条
-                      </span>
-                      <Clock3 size={16} />
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p className="history-empty">暂无分析记录</p>
-              )}
-            </section>
+            <RecentAnalyses
+              history={history}
+              failed={historyFailed}
+              loadHistory={loadHistory}
+              busyAction={busyAction}
+              openLocal={openLocal}
+            />
           </>
         )}
       </main>

@@ -76,6 +76,10 @@ def create_excel_export(video, summary):
             ["本次分析弹幕数", summary.total_danmaku],
             ["每分钟平均弹幕", summary.metrics.get("average_per_minute")],
             ["峰值每秒弹幕", summary.metrics.get("peak_per_second")],
+            ["时间轴分段（秒）", summary.metrics.get("bucket_seconds")],
+            ["高峰窗口（秒）", summary.metrics.get("window_seconds")],
+            ["高峰片段数", len(summary.peak_segments)],
+            ["摘要更新时间", summary.updated_at.isoformat()],
         ],
     )
 

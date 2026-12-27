@@ -38,7 +38,7 @@ export default function EChart({ option, ariaLabel, onPoint, gridClick = false }
       chart.getZr().on("click", ({ offsetX, offsetY }) => {
         if (!chart.containPixel({ gridIndex: 0 }, [offsetX, offsetY])) return;
         const index = chart.convertFromPixel({ xAxisIndex: 0 }, offsetX);
-        if (Number.isFinite(index)) click.current?.({ dataIndex: Math.round(index) });
+        if (Number.isFinite(index)) click.current?.({ dataIndex: Math.round(index), axisValue: index });
       });
     } else {
       chart.on("click", (event) => click.current?.(event));
