@@ -1,8 +1,14 @@
 # Bili Danmaku Insight
 
+**[下载 Windows v1.2.0](https://github.com/burtshann/bili-danmaku-insight/releases/download/v1.2.0/Bili-Danmaku-Insight-1.2.0-windows.zip)** · [发布说明与校验文件](https://github.com/burtshann/bili-danmaku-insight/releases/tag/v1.2.0) · [安装与升级](docs/windows-preview.md)
+
+**多视频与分集对比** · 从“多视频对比”选取 2–6 个视频或分集，查看逐项和整体统计，导出 Excel。[体验步骤与实测结果](docs/phase2.md)
+
+**细粒度情绪识别** · 选择“本地 AI · 细粒度”，查看 11 类具体情绪、中性和待判断。点热力图定位时段，在精彩片段查看待判断原因，按提问、复读等行为筛选弹幕。可从导出的 Excel 生成标注表，离线评估规则效果。[模型安装、统计口径与标注评估](docs/emotions.md) · [跨视频抽样、阈值与上下文实验](docs/emotion-study.md)
+
 输入 B 站视频链接或 BV 号，查看观众在哪几秒集中发弹幕、当时在聊什么，以及哪些词经常一起出现。也可以导入本地弹幕 XML，或用内置的 374 条模拟弹幕离线体验。
 
-[本机运行与 412 排查](docs/phase1.md) · [版本变更](CHANGELOG.md) · [示例 XML](docs/sample-danmaku.xml)
+[本机运行与 412 排查](docs/phase1.md) · [本机验收与架构图](docs/preflight.md) · [版本变更](CHANGELOG.md) · [示例 XML](docs/sample-danmaku.xml)
 
 ## 一次真实分析
 
@@ -12,14 +18,14 @@
 | --- | --- |
 | ![P1 课程的弹幕统计、情绪占比和趋势](docs/course-sentiment.jpg) | ![P1 课程的高频词和共现网络](docs/course-keywords.jpg) |
 
-截图来自一次本机运行。弹幕统计只覆盖接口当次返回的数据，播放量为整部视频的累计值。情绪由本地词典和规则估计，未识别的表达也归入中性。
+截图来自一次本机运行。弹幕统计只覆盖接口当次返回的数据，播放量为整部视频的累计值。图中的词典三分类把未识别的表达归入中性。启用本地模型后，页面会额外展示多标签情绪，并单列证据不足的弹幕。
 
 ## 使用流程
 
 1. **选择数据。** 点击“填入真实视频 · Python 导学”再点“开始分析”，或粘贴自己的链接。用 `?p=2` 指定第 2 P，各分 P 单独保存。离线时可点“体验模拟示例”或导入 UTF-8 XML。
-2. **找到高峰。** 切换情绪趋势的条数与占比，点击时段跳到附近的精彩片段。按情绪筛选带时间戳的弹幕原文。默认按 10 秒统计趋势，用 3 秒滑动窗口寻找互不重叠的高峰。
+2. **找到高峰。** 切换情绪趋势的条数与占比，点击情绪趋势或弹幕密度时间轴跳到附近的精彩片段。按情绪筛选带时间戳的弹幕原文。默认按 10 秒统计趋势，用 3 秒滑动窗口寻找互不重叠的高峰。
 3. **查看讨论主题。** 点击共现网络节点筛选词对。同一对词在一条弹幕内重复出现只计一次。
-4. **保存结果。** 从“最近分析”回看记录，或导出含 8 张工作表的 Excel。升级前的历史摘要仍可导出原有 4 张表。
+4. **保存结果。** 在“最近分析”中按标题、BV 号或 UP 主搜索最近 50 条记录，按词典或本地 AI 筛选。单集 Excel 的视频概览包含时间轴分段、高峰窗口、片段数和摘要更新时间。词典报告含 8 张表，本地 AI 报告含 11 张表，旧版摘要仍可导出原有 4 张表。
 
 ## 技术栈
 
@@ -54,7 +60,9 @@ flowchart LR
 
 ### Windows 单端口预览
 
-首次运行需要 Python 3.12、Node.js 20.17 以上版本和 npm。在仓库根目录打开 PowerShell 执行以下命令。
+**使用 Windows 运行包**时，只需安装 Python 3.12 x64，完整解压后双击 `Start-Insights.cmd`。首次联网安装依赖，其后可离线分析模拟示例和 XML。双击 `Check-Insights.cmd` 自检，双击 `Install-Insights.cmd` 修复安装。详见[安装与升级](docs/windows-preview.md)。
+
+**使用源码** 时，还需要 Node.js 20.17 以上版本和 npm。双击 `Install-Insights.cmd` 安装并构建，也可以在仓库根目录打开 PowerShell 手动执行以下命令。
 
 ```powershell
 py -3.12 -m venv backend/.venv
@@ -67,6 +75,8 @@ Pop-Location
 ```
 
 打开 [127.0.0.1:8765](http://127.0.0.1:8765/)。之后可以双击 `Start-Insights.cmd` 启动，双击 `Stop-Insights.cmd` 停止。修改前端后需重新以 `localpreview` 模式构建。预览使用独立的 SQLite 数据库，首次启动会自动迁移。
+
+在已安装前端依赖的源码仓库里，运行 `python scripts/package_preview.py` 生成 `build/` 下的 Windows 运行包。脚本重新构建前端，只打包运行文件、示例 XML 和使用说明。运行 `python scripts/check_package.py <ZIP路径>` 验证解压、启动和关停。Windows 还会验证全新安装。详见[性能基准](docs/performance.md)。
 
 ### 前后端分开开发
 

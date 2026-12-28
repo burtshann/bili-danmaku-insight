@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/v1.2.0"]
   pull_request:
 
 permissions:
@@ -12,8 +12,8 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -24,25 +24,135 @@ jobs:
         run: ruff check backend
       - name: Django checks
         working-directory: backend
-        run: python manage.py check
-      - name: Test
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Test threaded mode
+        working-directory: backend
+        env:
+          TASK_EXECUTION_MODE: thread
+        run: python manage.py test myapp
+      - name: Test inline mode
         working-directory: backend
         env:
           TASK_EXECUTION_MODE: inline
         run: python manage.py test myapp
 
   frontend:
-    runs-on: ubuntu-latest
+    # Match the Linux packages supported by the pinned Playwright release.
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: "20.19"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Review dependency advisories
+        working-directory: frontend
+        run: npm audit --audit-level=high
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
       - name: Build
         working-directory: frontend
         run: npm run build
+      - name: Build same-origin preview
+        working-directory: frontend
+        run: npm run build -- --mode localpreview
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Check offline preview
+        run: python scripts/check_preview.py --screenshots preview-images
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: preview-images
+          path: preview-images/*.png
+          retention-days: 7
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "20.19"
+      - name: Install and exercise Windows development scripts
+        shell: powershell
+        run: |
+          & .\scripts\setup.ps1
+          try {
+              & .\scripts\start.ps1 -NoBrowser
+          }
+          finally {
+              & .\scripts\stop.ps1
+          }
+          Start-Sleep -Seconds 2
+          $listeners = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+          if ($listeners.Port -contains 5173 -or $listeners.Port -contains 8000) {
+              throw "Development server still running after shutdown"
+          }
+          $other = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 5173)
+          $other.Start()
+          try {
+              & .\scripts\stop.ps1
+              if (-not $other.Server.IsBound) { throw "Unrelated listener was stopped" }
+          }
+          finally {
+              $other.Stop()
+          }
+      - name: Build and exercise Windows ZIP in a fresh folder
+        shell: powershell
+        run: |
+          python scripts/package_preview.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $package = Get-Item build\*-windows.zip
+          python scripts/check_package.py $package.FullName
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-preview
+          path: build/*-windows.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  release-v120:
+    # Only the v1.2.0 merge from the v1.1.0 main tip is eligible for publication.
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'burtshann/bili-danmaku-insight' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.before == '80afe1741c8d171e23c4759baffe1918754b9947' &&
+      startsWith(github.event.head_commit.message, 'Merge feature/v1.2.0 for release v1.2.0')
+    needs: [backend, frontend, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: windows-preview
+      - name: Publish the Windows ZIP tested in this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file=Bili-Danmaku-Insight-1.2.0-windows.zip
+          unzip -tq "$file"
+          sha256sum "$file" > SHA256SUMS.txt
+          gh api "repos/$GH_REPO/contents/docs/releases/v1.2.0.md?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > notes.md
+          grep -q '^## Windows' notes.md
+          gh release create v1.2.0 "$file" SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --latest --notes-file notes.md \
+            --title 'v1.2.0 · 多视频对比与本地情绪分析'

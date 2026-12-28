@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from collections import Counter
+from functools import lru_cache
 from itertools import combinations
 
 LABELS = {"positive": "正面", "neutral": "中性", "negative": "负面"}
@@ -78,6 +79,7 @@ def cooccurrence(token_lists, top_words):
 
 
 def summarize(items, timeline, peaks, bucket_seconds):
+    classify_once = lru_cache(maxsize=1024)(classify)
     totals = dict.fromkeys(LABELS, 0)
     series = [dict(start=p["start"], end=p["end"], **totals) for p in timeline]
     for peak in peaks:
@@ -85,7 +87,7 @@ def summarize(items, timeline, peaks, bucket_seconds):
     ordered = sorted(peaks, key=lambda p: p["start"])
     i = 0
     for t, text in sorted(items, key=lambda row: row[0]):
-        label = classify(text)
+        label = classify_once(text)
         totals[label] += 1
         series[int(t // bucket_seconds)][label] += 1
         while i < len(ordered) and t >= ordered[i]["end"]:

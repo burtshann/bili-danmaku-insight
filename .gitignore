@@ -12,6 +12,7 @@ db.sqlite3
 *.sqlite3
 *.sqlite3-*
 backend/.preview-stop
+backend/emotion-model/
 .ruff_cache/
 backend/download/*
 !backend/download/.gitkeep
@@ -42,3 +43,4 @@ yarn-error.log*
 .vscode/
 .DS_Store
 Thumbs.db
+/build/

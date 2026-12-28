@@ -1,14 +1,17 @@
 import json
 
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import AnalysisTask, DanmakuSummary, Video
 from .rate_limit import rate_limit
-from .services.bilibili import BilibiliRequestError
+from .services.bilibili import BilibiliClient, BilibiliRequestError
+from .services.comparison import compare, comparison_xlsx
+from .services.emotion import available
 from .services.export import create_excel_export
 from .services.local_input import example, imported
 from .services.validation import (
@@ -24,7 +27,7 @@ from .tasks import analyze_payload
 def parse_json_body(request):
     try:
         body = json.loads(request.body.decode("utf-8") or "{}")
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:
         raise InputValidationError("请求体必须是有效的 JSON") from exc
     if not isinstance(body, dict):
         raise InputValidationError("请求体必须是 JSON 对象")
@@ -59,7 +62,8 @@ def create_task(kind, source_url, parameters=None):
     except Exception as exc:
         task.status = AnalysisTask.Status.FAILED
         task.error_message = "任务队列暂时不可用，请稍后重试"
-        task.save(update_fields=["status", "error_message"])
+        task.completed_at = timezone.now()
+        task.save(update_fields=["status", "error_message", "completed_at"])
         raise RuntimeError("任务队列暂时不可用，请稍后重试") from exc
     task.refresh_from_db()
     return task
@@ -81,6 +85,7 @@ def health(request):
     return JsonResponse(
         {
             "status": "ok",
+            "emotion_available": available(),
             "task_execution_mode": settings.TASK_EXECUTION_MODE,
         }
     )
@@ -93,7 +98,11 @@ def csrf_cookie(request):
 
 
 def analysis_parameters(body):
+    mode = body.get("emotion_mode", "rules")
+    if mode not in ("rules", "fine"):
+        raise InputValidationError("情绪模式必须为 rules 或 fine")
     return {
+        "emotion_mode": mode,
         "top_n": parse_bounded_int(body.get("top_n"), "top_n", 20, 5, 50),
         "bucket_seconds": parse_bounded_int(
             body.get("bucket_seconds"), "bucket_seconds", 10, 5, 60
@@ -101,6 +110,36 @@ def analysis_parameters(body):
         "window_seconds": parse_bounded_int(body.get("window_seconds"), "window_seconds", 3, 1, 15),
         "peak_count": parse_bounded_int(body.get("peak_count"), "peak_count", 5, 1, 10),
     }
+
+
+@require_POST
+@rate_limit("catalog", "ANALYSIS_RATE_LIMIT")
+def video_parts(request):
+    try:
+        return JsonResponse(BilibiliClient().list_parts(parse_json_body(request).get("url")))
+    except InputValidationError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except BilibiliRequestError as exc:
+        return JsonResponse({"error": str(exc)}, status=502)
+
+
+@require_POST
+@rate_limit("comparison", "ANALYSIS_RATE_LIMIT")
+def comparison(request):
+    try:
+        body = parse_json_body(request)
+        report = compare(body.get("ids"))
+        if body.get("export") is True:
+            if body.get("versions") != [r["updated_at"] for r in report["rows"]]:
+                return JsonResponse({"error": "记录已更新，请重新对比后导出"}, status=409)
+            return HttpResponse(
+                comparison_xlsx(report),
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers={"Content-Disposition": 'attachment; filename="danmaku-comparison.xlsx"'},
+            )
+        return JsonResponse(report)
+    except InputValidationError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
 
 
 @require_POST

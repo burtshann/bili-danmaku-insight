@@ -3,8 +3,12 @@
 import argparse
 import os
 import secrets
+import shutil
+import socket
+import time
 import webbrowser
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.request import ProxyHandler, build_opener
 
 BASE = Path(__file__).resolve().parent
@@ -22,21 +26,64 @@ def running():
         return False
 
 
+def check_frontend():
+    index = BASE.parent / "frontend/dist/index.html"
+    if not index.is_file() or 'name="build-mode" content="localpreview"' not in index.read_text(
+        encoding="utf-8"
+    ):
+        raise SystemExit("缺少单端口前端，请运行 Install-Insights.cmd 或用 localpreview 模式重新构建。")
+
+
+def diagnose(call_command):
+    from myapp.services.emotion import available, runtime
+
+    print("前端构建正常。")
+    call_command("check")
+    try:
+        with NamedTemporaryFile(dir=BASE):
+            pass
+        if not running():
+            with socket.create_server(ADDRESS):
+                pass
+            print("端口 8765 可用。")
+        else:
+            print("本机预览已启动。")
+    except OSError as exc:
+        raise SystemExit(f"请检查目录写入权限及 8765 端口占用情况。{exc}") from exc
+    print("FFmpeg 已安装。" if shutil.which("ffmpeg") else "未找到 FFmpeg，部分视频无法合并音轨。")
+    if available():
+        try:
+            runtime()
+            print("本地模型校验和加载成功。")
+        except Exception as exc:
+            raise SystemExit("模型加载失败，请关闭服务并重新运行 backend/setup_emotion.py。") from exc
+    else:
+        print("本地模型或依赖未安装，可使用词典模式。")
+    print("自检完成。")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stop", action="store_true")
     parser.add_argument("--open", action="store_true")
+    parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if args.stop:
         if running():
             STOP.touch()
+            for _ in range(50):
+                if not STOP.exists():
+                    print("预览已停止。")
+                    return
+                time.sleep(0.1)
+            STOP.unlink(missing_ok=True)
+            raise SystemExit("预览没有响应。请确认使用的是启动服务的同一目录。")
         return
-    if running():
+    check_frontend()
+    if not args.check and running():
         if args.open:
             webbrowser.open(URL)
         return
-    if not (BASE.parent / "frontend/dist/index.html").is_file():
-        raise SystemExit("Build the frontend with vite build --mode localpreview first.")
 
     os.environ.update(
         DJANGO_SETTINGS_MODULE="djangoProject1.settings",
@@ -62,7 +109,14 @@ def main():
 
     settings.ROOT_URLCONF = "preview_urls"
     django.setup()
-    with ThreadedWSGIServer(ADDRESS, WSGIRequestHandler) as server:
+    if args.check:
+        diagnose(call_command)
+        return
+    try:
+        listener = ThreadedWSGIServer(ADDRESS, WSGIRequestHandler)
+    except OSError as exc:
+        raise SystemExit("无法启动本机预览，请检查端口 8765 是否已被占用。") from exc
+    with listener as server:
         call_command("migrate", interactive=False, verbosity=0)
         server.set_app(get_wsgi_application())
         STOP.unlink(missing_ok=True)

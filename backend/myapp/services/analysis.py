@@ -1,11 +1,14 @@
+import heapq
 import math
 import re
+import unicodedata
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
 import jieba
 
+from .emotion import recognize
 from .insights import cooccurrence, summarize
 
 STOPWORDS_FILE = Path(__file__).resolve().parent.parent / "data" / "stopwords_zh.txt"
@@ -22,22 +25,49 @@ def load_stopwords():
     }
 
 
-def tokenize_message(text):
-    chinese_text = " ".join(re.findall(r"[\u4e00-\u9fff]+", text))
+# Preserve technical terms without collecting link paths or standalone numbers.
+LINK = re.compile(r"(?:https?://|www\.)[a-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+", re.I)
+TOKEN = re.compile(r"[\u4e00-\u9fff]+|[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*(?:\+\+|#)?")
+TECH_NAMES = {
+    "c++": "C++",
+    "c#": "C#",
+    "python": "Python",
+    "javascript": "JavaScript",
+    "node.js": "Node.js",
+    "ai": "AI",
+    "api": "API",
+}
+
+
+def tokenize_message(text, cut=jieba.cut):
+    cleaned = LINK.sub(" ", unicodedata.normalize("NFKC", text)).casefold()
     stopwords = load_stopwords()
-    return [
-        word.strip()
-        for word in jieba.cut(chinese_text)
-        if len(word.strip()) >= 2 and word.strip() not in stopwords
-    ]
+    words = []
+    for match in TOKEN.finditer(cleaned):
+        token = match.group()
+        if "\u4e00" <= token[0] <= "\u9fff":
+            words.extend(w for w in cut(token) if len(w) >= 2 and w not in stopwords)
+        elif 2 <= len(token) <= 48 and token not in stopwords:
+            words.append(TECH_NAMES.get(token, token))
+    return words
+
+
+def tokenize_batch(items):
+    # Scope both caches to this analysis. Reuse fragments even if numbers or URLs vary.
+    @lru_cache(maxsize=1024)
+    def cut(token):
+        return tuple(jieba.cut(token))
+
+    @lru_cache(maxsize=1024)
+    def words(text):
+        return tokenize_message(text, cut)
+
+    return [words(text) for _, text in items]
 
 
 def rank_words(tokens, top_n):
     counts = Counter(word for line in tokens for word in line)
-    return [
-        {"word": word, "count": count}
-        for word, count in counts.most_common(top_n)
-    ]
+    return [{"word": word, "count": count} for word, count in counts.most_common(top_n)]
 
 
 def extract_top_words(danmaku_list, top_n=20):
@@ -71,25 +101,19 @@ def find_peak_segments(danmaku_times, window_seconds=3, limit=5):
         right = max(right, left)
         while right < len(times) and times[right] < start + window_seconds:
             right += 1
-        candidates.append(
-            {
-                "start": start,
-                "end": start + window_seconds,
-                "count": right - left,
-            }
-        )
+        # For equal starts, only the first window includes every tied message.
+        if left == 0 or times[left - 1] != start:
+            candidates.append((left - right, start))
 
+    # Keep the original greedy priority without sorting or allocating a dict per message.
+    heapq.heapify(candidates)
     selected = []
-    for candidate in sorted(candidates, key=lambda item: (-item["count"], item["start"])):
-        overlaps = any(
-            candidate["start"] < existing["end"] and candidate["end"] > existing["start"]
-            for existing in selected
-        )
-        if not overlaps:
-            selected.append(candidate)
-        if len(selected) >= limit:
-            break
-    return sorted(selected, key=lambda item: (-item["count"], item["start"]))
+    while candidates and len(selected) < limit:
+        negative_count, start = heapq.heappop(candidates)
+        end = start + window_seconds
+        if not any(start < p["end"] and end > p["start"] for p in selected):
+            selected.append({"start": start, "end": end, "count": -negative_count})
+    return selected
 
 
 def analyze_danmaku(
@@ -99,6 +123,7 @@ def analyze_danmaku(
     bucket_seconds=10,
     window_seconds=3,
     peak_count=5,
+    emotion_mode="rules",
 ):
     timeline = build_timeline(danmaku_list, bucket_seconds, duration_seconds)
     peaks = find_peak_segments(
@@ -110,15 +135,20 @@ def analyze_danmaku(
     effective_duration = max(float(duration_seconds or 0), observed_duration, 1)
     total = len(danmaku_list)
     peak_value = peaks[0]["count"] if peaks else 0
-    tokens = [tokenize_message(text) for _, text in danmaku_list]
+    tokens = tokenize_batch(danmaku_list)
     words = rank_words(tokens, top_n)
+    insights = {
+        "sentiment": summarize(danmaku_list, timeline, peaks, bucket_seconds),
+        "cooccurrence": cooccurrence(tokens, words),
+    }
+    if emotion_mode == "fine":
+        insights["emotion"] = recognize(
+            danmaku_list, tokens, peaks, bucket_seconds, duration_seconds
+        )
     return {
         "total_danmaku": total,
         "top_words": words,
-        "insights": {
-            "sentiment": summarize(danmaku_list, timeline, peaks, bucket_seconds),
-            "cooccurrence": cooccurrence(tokens, words),
-        },
+        "insights": insights,
         "timeline": timeline,
         "peak_segments": peaks,
         "metrics": {

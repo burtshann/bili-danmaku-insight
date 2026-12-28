@@ -219,7 +219,13 @@ def select_part(data, url):
         raise BilibiliRequestError("分 P 时长异常")
     metadata = extract_metadata({"videoData": dict(data, duration=duration)}, "", url)
     metadata["source_url"] = url
-    metadata["metadata"].update(cid=cid, page=number, video_bvid=bvid)
+    metadata["metadata"].update(
+        cid=cid,
+        page=number,
+        video_bvid=bvid,
+        part_title=part.get("part") or "",
+        page_count=len(pages),
+    )
     if len(pages) > 1:
         metadata["title"] = f"{metadata['title']} · P{number} {part.get('part') or ''}".strip()[
             :300
@@ -252,7 +258,7 @@ class BilibiliClient:
         except requests.RequestException as exc:
             raise BilibiliRequestError(f"{stage}连接失败，请检查网络后再试") from exc
 
-    def fetch(self, raw_url):
+    def resolve(self, raw_url):
         url = analysis_url(raw_url)
         if urlsplit(url).hostname in SHORT_LINK_HOSTS:
             key = "bili:short:" + hashlib.sha256(url.encode()).hexdigest()
@@ -263,6 +269,61 @@ class BilibiliClient:
                     raise BilibiliRequestError("短链接未直接指向视频，请粘贴 BV 号")
                 cache.set(key, target, timeout=settings.BILIBILI_CACHE_TTL)
             url = target
+        return url
+
+    def video_info(self, url):
+        bvid = extract_bvid(url)
+        key = f"bili:info:v1:{bvid}"
+        data = cache.get(key)
+        if data is None:
+            raw = self.request(
+                f"https://api.bilibili.com/x/web-interface/view?bvid={bvid}",
+                "视频信息",
+                settings.MAX_BILIBILI_PAGE_MB * 1024 * 1024,
+            )
+            data = read_json(raw, "视频信息")
+            if not isinstance(data, dict) or data.get("bvid") != bvid:
+                raise BilibiliRequestError("返回的视频信息与链接不匹配")
+            cache.set(key, data, timeout=settings.BILIBILI_CACHE_TTL)
+        return data
+
+    def list_parts(self, raw_url):
+        url = self.resolve(raw_url)
+        data = self.video_info(url)
+        current = select_part(data, url)["metadata"]["page"]
+        parts = []
+        seen = set()
+        for part in data.get("pages") or [dict(data, page=1)]:
+            n = part.get("page") if isinstance(part, dict) else None
+            duration = part.get("duration", 0) if isinstance(part, dict) else None
+            if (
+                type(n) is not int
+                or not 1 <= n <= 99999
+                or n in seen
+                or type(duration) is not int
+                or not 0 <= duration <= 604800
+                or not re.fullmatch("[1-9][0-9]{0,19}", str(part.get("cid") or ""))
+            ):
+                raise BilibiliRequestError("分集信息不完整，无法确认列表")
+            seen.add(n)
+            suffix = f"?p={n}" if n != 1 else ""
+            parts.append(
+                {
+                    "page": n,
+                    "title": str(part.get("part") or data.get("title") or "")[:300],
+                    "seconds": duration,
+                    "url": analysis_url(data["bvid"]) + suffix,
+                }
+            )
+        return {
+            "bvid": data["bvid"],
+            "title": data.get("title") or data["bvid"],
+            "current": current,
+            "parts": parts,
+        }
+
+    def fetch(self, raw_url):
+        url = self.resolve(raw_url)
         cache_key = "bili:part:v2:" + hashlib.sha256(url.encode()).hexdigest()
         cached = cache.get(cache_key)
         if cached:
@@ -270,12 +331,7 @@ class BilibiliClient:
             cached["metadata"]["metadata"]["cached"] = True
             return cached
 
-        info = self.request(
-            f"https://api.bilibili.com/x/web-interface/view?bvid={extract_bvid(url)}",
-            "视频信息",
-            settings.MAX_BILIBILI_PAGE_MB * 1024 * 1024,
-        )
-        metadata = select_part(read_json(info, "视频信息"), url)
+        metadata = select_part(self.video_info(url), url)
         cid = metadata["metadata"]["cid"]
         limit = settings.MAX_DANMAKU_RESPONSE_MB * 1024 * 1024
         raw = self.request(f"https://api.bilibili.com/x/v1/dm/list.so?oid={cid}", "弹幕", limit)
