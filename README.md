@@ -1,6 +1,8 @@
 # Bili Danmaku Insight
 
-**第二阶段本机预览** · 从“多视频对比”选取 2–6 个视频或分集，查看逐项和整体统计，导出 Excel。[体验步骤与实测结果](docs/phase2.md)
+**[下载 Windows v1.2.0](https://github.com/burtshann/bili-danmaku-insight/releases/download/v1.2.0/Bili-Danmaku-Insight-1.2.0-windows.zip)** · [发布说明与校验文件](https://github.com/burtshann/bili-danmaku-insight/releases/tag/v1.2.0) · [安装与升级](docs/windows-preview.md)
+
+**多视频与分集对比** · 从“多视频对比”选取 2–6 个视频或分集，查看逐项和整体统计，导出 Excel。[体验步骤与实测结果](docs/phase2.md)
 
 **细粒度情绪识别** · 选择“本地 AI · 细粒度”，查看 11 类具体情绪、中性和待判断。点热力图定位时段，在精彩片段查看待判断原因，按提问、复读等行为筛选弹幕。可从导出的 Excel 生成标注表，离线评估规则效果。[模型安装、统计口径与标注评估](docs/emotions.md) · [跨视频抽样、阈值与上下文实验](docs/emotion-study.md)
 
@@ -58,7 +60,7 @@ flowchart LR
 
 ### Windows 单端口预览
 
-**使用 Windows 预览包** 时，只需安装 Python 3.12 x64，完整解压后双击 `Start-Insights.cmd`。首次联网安装依赖，其后可离线分析模拟示例和 XML。双击 `Check-Insights.cmd` 自检，双击 `Install-Insights.cmd` 修复安装。详见[安装与升级](docs/windows-preview.md)。
+**使用 Windows 运行包**时，只需安装 Python 3.12 x64，完整解压后双击 `Start-Insights.cmd`。首次联网安装依赖，其后可离线分析模拟示例和 XML。双击 `Check-Insights.cmd` 自检，双击 `Install-Insights.cmd` 修复安装。详见[安装与升级](docs/windows-preview.md)。
 
 **使用源码** 时，还需要 Node.js 20.17 以上版本和 npm。双击 `Install-Insights.cmd` 安装并构建，也可以在仓库根目录打开 PowerShell 手动执行以下命令。
 
@@ -74,7 +76,7 @@ Pop-Location
 
 打开 [127.0.0.1:8765](http://127.0.0.1:8765/)。之后可以双击 `Start-Insights.cmd` 启动，双击 `Stop-Insights.cmd` 停止。修改前端后需重新以 `localpreview` 模式构建。预览使用独立的 SQLite 数据库，首次启动会自动迁移。
 
-在已安装前端依赖的源码仓库里，运行 `python scripts/package_preview.py` 生成 `build/` 下的开发预览 ZIP。脚本重新构建前端，只打包运行文件、示例 XML 和使用说明。运行 `python scripts/check_package.py <ZIP路径>` 验证解压、启动和关停。Windows 还会验证全新安装。详见[性能基准](docs/performance.md)。
+在已安装前端依赖的源码仓库里，运行 `python scripts/package_preview.py` 生成 `build/` 下的 Windows 运行包。脚本重新构建前端，只打包运行文件、示例 XML 和使用说明。运行 `python scripts/check_package.py <ZIP路径>` 验证解压、启动和关停。Windows 还会验证全新安装。详见[性能基准](docs/performance.md)。
 
 ### 前后端分开开发
 

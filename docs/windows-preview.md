@@ -1,6 +1,6 @@
-# Bili Danmaku Insight 本机预览
+# Bili Danmaku Insight v1.2.0 Windows 运行包
 
-适用于 Windows 10/11 x64。本包为开发预览，包含构建好的前端，不需要安装 Node.js。
+适用于 Windows 10/11 x64。本包包含构建好的前端，不需要安装 Node.js。
 
 ## 第一次启动
 

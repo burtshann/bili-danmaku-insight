@@ -1,4 +1,4 @@
-"""Build a Windows development preview ZIP from tracked runtime files and a clean Vite build."""
+"""Build a Windows application ZIP from tracked runtime files and a clean Vite build."""
 
 import argparse
 import json

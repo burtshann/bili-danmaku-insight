@@ -124,3 +124,35 @@ jobs:
           path: build/*-windows.zip
           retention-days: 7
           if-no-files-found: error
+
+  release-v120:
+    # Only the v1.2.0 merge from the v1.1.0 main tip is eligible for publication.
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'burtshann/bili-danmaku-insight' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.before == '80afe1741c8d171e23c4759baffe1918754b9947' &&
+      startsWith(github.event.head_commit.message, 'Merge feature/v1.2.0 for release v1.2.0')
+    needs: [backend, frontend, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: windows-preview
+      - name: Publish the Windows ZIP tested in this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file=Bili-Danmaku-Insight-1.2.0-windows.zip
+          unzip -tq "$file"
+          sha256sum "$file" > SHA256SUMS.txt
+          gh api "repos/$GH_REPO/contents/docs/releases/v1.2.0.md?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > notes.md
+          grep -q '^## Windows' notes.md
+          gh release create v1.2.0 "$file" SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --latest --notes-file notes.md \
+            --title 'v1.2.0 · 多视频对比与本地情绪分析'

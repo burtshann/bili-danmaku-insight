@@ -1,8 +1,10 @@
 # 版本记录
 
-## 1.2.0-dev.0（开发中，未发布）
+## 1.2.0
 
-- [Windows 预览包](docs/windows-preview.md)内置前端，首次启动自动安装后端依赖，新增环境自检和安装修复入口。
+[正式发布记录](https://github.com/burtshann/bili-danmaku-insight/releases/tag/v1.2.0)
+
+- [Windows 运行包](docs/windows-preview.md)内置前端，首次启动自动安装后端依赖，新增环境自检和安装修复入口。
 - 复用分词、词典分类和整批模型分数，降低高峰筛选的内存占用。[查看可复现的性能基准](docs/performance.md)。
 - 可按标题、BV 号、UP 主和情绪模式查找最近 50 条记录。点击弹幕密度时间轴可定位最近高峰，Excel 概览增加时间窗口和摘要更新时间。
 - 支持 2–6 项视频或分集的历史对比和 Excel 导出，增加可选的本地细粒度情绪分析。
