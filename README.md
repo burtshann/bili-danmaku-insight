@@ -1,5 +1,7 @@
 # Bili Danmaku Insight
 
+中文 · [English](#english)
+
 **[下载 Windows v1.2.0](https://github.com/burtshann/bili-danmaku-insight/releases/download/v1.2.0/Bili-Danmaku-Insight-1.2.0-windows.zip)** · [发布说明与校验文件](https://github.com/burtshann/bili-danmaku-insight/releases/tag/v1.2.0) · [安装与升级](docs/windows-preview.md)
 
 **多视频与分集对比** · 从“多视频对比”选取 2–6 个视频或分集，查看逐项和整体统计，导出 Excel。[体验步骤与实测结果](docs/phase2.md)
@@ -169,3 +171,177 @@ npm run build
 本项目用于学习和低频本地分析。工作台没有用户隔离，历史记录会保存部分弹幕原文，请勿直接对公网开放。请遵守 Bilibili 服务条款、robots 约定、版权规则及所在地法律法规，避免批量抓取、绕过访问控制或传播未获授权的内容。
 
 前端最初基于 `react-landing-page-template` 改造，其 MIT 许可证保留在 `frontend/LICENSE`。
+
+---
+
+## English
+
+**[Download Windows v1.2.0](https://github.com/burtshann/bili-danmaku-insight/releases/download/v1.2.0/Bili-Danmaku-Insight-1.2.0-windows.zip)** · [Release notes and checksums](https://github.com/burtshann/bili-danmaku-insight/releases/tag/v1.2.0) · [Installation and upgrades](docs/windows-preview.md)
+
+**Multi-video and episode comparison** · Select 2–6 videos or episodes in “多视频对比” (Multi-video comparison), view individual and aggregate statistics, and export to Excel. [Walkthrough and measured results](docs/phase2.md)
+
+**Fine-grained emotion recognition** · Select “本地 AI · 细粒度” (Local AI · Fine-grained) to view 11 specific emotion categories plus neutral and uncertain. Click the heatmap to locate time ranges, inspect reasons for uncertainty in highlights, and filter comments by behaviors such as questions or repeated phrases. An annotation sheet can be generated from exported Excel data to evaluate rule performance offline. [Model installation, metrics and annotation evaluation](docs/emotions.md) · [Cross-video sampling, thresholds and context experiments](docs/emotion-study.md)
+
+Enter a Bilibili video URL or BV identifier to see when viewers post the most time-synced comments (danmaku), what they discuss, and which words frequently co-occur. You can also import a local danmaku XML file or explore 374 built-in simulated comments offline.
+
+[Local operation and HTTP 412 troubleshooting](docs/phase1.md) · [Local acceptance tests and architecture](docs/preflight.md) · [Changelog](CHANGELOG.md) · [Sample XML](docs/sample-danmaku.xml)
+
+### An analysis using real data
+
+[Heima Programmer's introductory Python video · P1](https://www.bilibili.com/video/BV1qW4y1a7fU/) lasts 6 minutes and 54 seconds. This analysis received 1,200 valid comments. The busiest three-second interval occurred near the start, with 43 comments. “打卡” (check in) and “第一天” (first day) appeared together in 48 comments.
+
+| Sentiment distribution and time trends | Frequent words and co-occurrence |
+| --- | --- |
+| ![P1 course comment statistics, sentiment shares and trends](docs/course-sentiment.jpg) | ![P1 course frequent words and co-occurrence network](docs/course-keywords.jpg) |
+
+These screenshots come from a local run. Comment statistics only cover data returned by the API in that run; view counts are cumulative for the entire video. The three-class lexicon analysis in the screenshots assigns unrecognized expressions to neutral. Enabling the local model adds multi-label emotions and separately lists comments with insufficient evidence.
+
+### Workflow
+
+1. **Choose data.** Click “填入真实视频 · Python 导学” (Fill real video · Python introduction), then “开始分析” (Start analysis), or paste your own URL. Use `?p=2` to select episode 2; each episode is stored separately. Offline, select “体验模拟示例” (Try simulated example) or import UTF-8 XML.
+2. **Find peaks.** Switch sentiment trends between counts and proportions. Click the sentiment or comment-density timeline to jump to nearby highlights. Filter timestamped original comments by sentiment. Trends use 10-second buckets by default; a three-second sliding window identifies non-overlapping peaks.
+3. **Explore discussion topics.** Click a co-occurrence network node to filter word pairs. Each pair is counted only once per comment, even if repeated.
+4. **Save results.** Search the latest 50 analyses by title, BV identifier or uploader under “最近分析” (Recent analyses); filter by lexicon or local AI. The single-episode Excel overview includes timeline buckets, peak windows, highlight counts and summary update time. Lexicon reports contain eight sheets and local AI reports eleven sheets; legacy summaries can still export their original four sheets.
+
+### Technology stack
+
+| Layer | Main technologies |
+| --- | --- |
+| Frontend | React 19, Vite 6, Axios, ECharts, Lucide |
+| API | Python 3.11+, Django 5.2, django-cors-headers |
+| Tasks and caching | Local thread pool; Celery + Redis in production |
+| Data processing | Requests, BeautifulSoup, jieba, openpyxl, yt-dlp |
+| Engineering | Docker Compose, Nginx, Gunicorn, GitHub Actions, Ruff |
+
+### Architecture
+
+```mermaid
+flowchart LR
+    Browser[React workbench] -->|CSRF + JSON / forms| Django[Django API]
+    Django --> Task[(AnalysisTask)]
+    Django --> Cache[(Redis / local cache)]
+    Django -->|Development| Pool[Bounded thread pool]
+    Django -->|Production| Celery[Celery Worker]
+    Pool --> Bili[Bilibili video metadata and danmaku APIs]
+    Celery --> Bili
+    Pool --> DB[(SQLite / PostgreSQL)]
+    Django --> DB
+    Celery --> DB
+    Django --> Export[Excel / video files]
+```
+
+Online tasks retrieve video metadata and danmaku in the background; XML files and simulated examples are analyzed directly on the local machine. All three input methods share the same tokenization, emotion classification, time-window and co-occurrence logic.
+
+### Local operation
+
+#### Windows single-port preview
+
+**Using the Windows release package:** Install Python 3.12 x64, extract the complete package, and double-click `Start-Insights.cmd`. The first dependency installation needs internet access; simulated examples and XML can be analyzed offline afterward. Double-click `Check-Insights.cmd` for a self-check or `Install-Insights.cmd` to repair the installation. See [installation and upgrades](docs/windows-preview.md).
+
+**Using source code:** Node.js 20.17 or later and npm are also required. Double-click `Install-Insights.cmd` to install and build, or run the following in PowerShell from the repository root.
+
+```powershell
+py -3.12 -m venv backend/.venv
+& .\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+Push-Location frontend
+npm.cmd ci
+npm.cmd run build -- --mode localpreview
+Pop-Location
+.\Start-Insights.cmd
+```
+
+Open [127.0.0.1:8765](http://127.0.0.1:8765/). For subsequent runs, double-click `Start-Insights.cmd` to start and `Stop-Insights.cmd` to stop. Rebuild in `localpreview` mode after frontend changes. The preview uses a separate SQLite database and applies migrations automatically on first launch.
+
+In a source checkout with frontend dependencies installed, run `python scripts/package_preview.py` to generate the Windows package under `build/`. The script rebuilds the frontend and packages only runtime files, a sample XML and instructions. Run `python scripts/check_package.py <ZIP path>` to verify extraction, startup and shutdown. Windows also verifies a clean installation. See the [performance benchmarks](docs/performance.md).
+
+#### Separate frontend and backend development
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+.\start_project.bat
+```
+
+Open [127.0.0.1:5173](http://127.0.0.1:5173/) and use `stop_project.bat` to stop services. For upgrades to an existing environment, run `.\backend\.venv\Scripts\python.exe .\backend\manage.py migrate`. The default local configuration uses a thread pool without Redis. FFmpeg is required when merging video and audio tracks.
+
+### Docker operation
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build
+```
+
+Visit `http://localhost:5173`. Compose starts Nginx, Django/Gunicorn, a Celery worker, PostgreSQL and Redis. The database and downloaded files are persisted in named volumes.
+
+### API v1
+
+All write endpoints use Django CSRF protection. Browser clients first request `GET /api/v1/csrf/` to initialize the cookie.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/v1/health/` | Health check |
+| `POST` | `/api/v1/analyses/` | Create an analysis task |
+| `POST` | `/api/v1/analyses/local/` | Analyze local XML or simulated data using a form submission; returns results directly |
+| `GET` | `/api/v1/tasks/{uuid}/` | Retrieve task status and results |
+| `GET` | `/api/v1/analyses/history/` | Retrieve recent analyses |
+| `GET` | `/api/v1/analyses/{video_id}/` | Retrieve one analysis |
+| `POST` | `/api/v1/exports/` | Export analysis to Excel |
+| `POST` | `/api/v1/downloads/` | Create a video download task |
+
+The following request creates an analysis task:
+
+```json
+{
+  "url": "BV1qW4y1a7fU",
+  "top_n": 20,
+  "bucket_seconds": 10,
+  "window_seconds": 3,
+  "peak_count": 5
+}
+```
+
+The API returns HTTP 202 and a task ID. A task transitions from `pending` to `running`, ending in `success` or `failed`.
+
+### Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DJANGO_DEBUG` | `true` | Must be `false` in production |
+| `DJANGO_SECRET_KEY` | Local placeholder | A real random secret must be supplied in production |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Allowed backend hosts |
+| `CORS_ALLOWED_ORIGINS` | Local frontend address | Frontend origins allowed to access the API |
+| `COOKIE_SECURE` | Follows debug mode | Set to `true` for HTTPS deployment |
+| `DJANGO_SECURE_SSL_REDIRECT` | `false` | Enable when the application enforces HTTPS redirects |
+| `TASK_EXECUTION_MODE` | `thread` | `thread`, `inline` or `celery` |
+| `REDIS_URL` | Empty | Redis cache and Celery connection address |
+| `BILIBILI_CACHE_TTL` | `600` | Cache lifetime for fetched results, in seconds |
+| `MAX_BILIBILI_PAGE_MB` | `5` | Maximum video metadata response size |
+| `MAX_DANMAKU_RESPONSE_MB` | `25` | Maximum danmaku XML response size |
+| `ANALYSIS_RATE_LIMIT` | `10` | Analysis requests per minute per IP |
+| `DOWNLOAD_RATE_LIMIT` | `3` | Download requests per minute per IP |
+| `MAX_VIDEO_DOWNLOAD_MB` | `500` | Maximum download size |
+| `VITE_API_BASE_URL` | `http://127.0.0.1:8000` | Frontend API address |
+
+For downloads requiring authentication, save a Netscape-format cookie to `backend/cookie/cookie.txt`. This file is ignored and must never be committed to Git.
+
+### Tests and quality checks
+
+```powershell
+.\backend\.venv\Scripts\ruff.exe check backend
+.\backend\.venv\Scripts\python.exe .\backend\manage.py check
+.\backend\.venv\Scripts\python.exe .\backend\manage.py test myapp
+
+Set-Location .\frontend
+npm run build
+```
+
+Automated tests use local samples and mocked responses, covering episode selection, caching, HTTP 412 pauses, XML validation, time windows, CSRF, history and Excel exports. [Acceptance test records](docs/phase1.md#验收记录) list real-video measurements separately.
+
+### Design notes
+
+For detailed optimization motivations, design choices, trade-offs and project documentation, see [docs/OPTIMIZATION_RATIONALE.md](docs/OPTIMIZATION_RATIONALE.md).
+
+### Responsible use
+
+This project is intended for learning and low-frequency local analysis. The workbench does not isolate users, and analysis history stores some original comments; do not expose it directly to the public internet. Respect Bilibili's terms of service, robots directives, copyright rules and local laws. Avoid bulk scraping, bypassing access controls or distributing unauthorized content.
+
+The frontend was originally adapted from `react-landing-page-template`. Its MIT licence is retained in `frontend/LICENSE`.
