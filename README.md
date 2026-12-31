@@ -10,7 +10,7 @@
 
 输入 B 站视频链接或 BV 号，查看观众在哪几秒集中发弹幕、当时在聊什么，以及哪些词经常一起出现。也可以导入本地弹幕 XML，或用内置的 374 条模拟弹幕离线体验。
 
-[本机运行与 412 排查](docs/phase1.md) · [本机验收与架构图](docs/preflight.md) · [版本变更](CHANGELOG.md) · [示例 XML](docs/sample-danmaku.xml)
+[功能与技术笔记（PDF）](docs/bili-danmaku-insight-v1.2.0-guide-zh.pdf) · [本机运行与 412 排查](docs/phase1.md) · [本机验收与架构图](docs/preflight.md) · [版本变更](CHANGELOG.md) · [示例 XML](docs/sample-danmaku.xml)
 
 ## 一次真实分析
 
@@ -184,7 +184,7 @@ npm run build
 
 Enter a Bilibili video URL or BV identifier to see when viewers post the most time-synced comments (danmaku), what they discuss, and which words frequently co-occur. You can also import a local danmaku XML file or explore 374 built-in simulated comments offline.
 
-[Local operation and HTTP 412 troubleshooting](docs/phase1.md) · [Local acceptance tests and architecture](docs/preflight.md) · [Changelog](CHANGELOG.md) · [Sample XML](docs/sample-danmaku.xml)
+[Feature and technical guide (PDF, Chinese)](docs/bili-danmaku-insight-v1.2.0-guide-zh.pdf) · [Local operation and HTTP 412 troubleshooting](docs/phase1.md) · [Local acceptance tests and architecture](docs/preflight.md) · [Changelog](CHANGELOG.md) · [Sample XML](docs/sample-danmaku.xml)
 
 ### An analysis using real data
 
